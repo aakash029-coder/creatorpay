@@ -26,6 +26,7 @@ export default function DashboardNotificationsPage() {
   const [unreadOnly, setUnreadOnly] = React.useState(false);
   const [prodLoading, setProdLoading] = React.useState(isProd);
   const [prodItems, setProdItems] = React.useState<NotificationRow[]>([]);
+  const [notifError, setNotifError] = React.useState<string | null>(null);
 
   const fetchProdNotifications = React.useCallback(async (): Promise<NotificationRow[]> => {
     const res = await fetch("/api/dashboard/notifications?limit=30");
@@ -87,15 +88,35 @@ export default function DashboardNotificationsPage() {
   }, [isProd, state.payments, state.profile.displayName, state.profile.username]);
 
   async function handleMarkRead(id: string) {
+    setNotifError(null);
     if (!isProd) {
       markNotificationRead(id);
       return;
     }
-    await fetch(`/api/dashboard/notifications/${id}`, {
+    const res = await fetch(`/api/dashboard/notifications/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ isRead: true }),
     });
+    if (!res.ok) {
+      setNotifError("Could not mark notification as read.");
+      return;
+    }
+    const updated = await fetchProdNotifications();
+    setProdItems(updated);
+  }
+
+  async function handleMarkAllRead() {
+    setNotifError(null);
+    if (!isProd) {
+      markAllNotificationsRead();
+      return;
+    }
+    const res = await fetch("/api/dashboard/notifications", { method: "PATCH" });
+    if (!res.ok) {
+      setNotifError("Could not mark all notifications as read.");
+      return;
+    }
     const updated = await fetchProdNotifications();
     setProdItems(updated);
   }
@@ -124,17 +145,20 @@ export default function DashboardNotificationsPage() {
           >
             {unreadOnly ? "Showing Unread" : "Filter Unread"}
           </Button>
-          {!isProd ? (
-            <Button size="sm" variant="outline" onClick={markAllNotificationsRead}>
-              <CheckCheck aria-hidden="true" className="h-3.5 w-3.5" />
-              <span>Mark All Read</span>
-            </Button>
-          ) : null}
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={sourceItems.every((n) => n.isRead)}
+            onClick={() => void handleMarkAllRead()}
+          >
+            <CheckCheck aria-hidden="true" className="h-3.5 w-3.5" />
+            <span>Mark All Read</span>
+          </Button>
         </div>
       </div>
 
-      <div className={isProd ? "max-w-3xl" : "grid gap-6 lg:grid-cols-12"}>
-        <Card className={isProd ? "" : "lg:col-span-7"}>
+      <div className="grid gap-6 lg:grid-cols-12">
+        <Card className="lg:col-span-7">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Bell aria-hidden="true" className="h-4 w-4 text-primary" />
@@ -143,6 +167,11 @@ export default function DashboardNotificationsPage() {
             <CardDescription>Triggered by verified payment or account events.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
+            {notifError ? (
+              <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">
+                {notifError}
+              </p>
+            ) : null}
             {items.length === 0 ? (
               <EmptyState
                 icon={Bell}
@@ -189,10 +218,10 @@ export default function DashboardNotificationsPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Mail aria-hidden="true" className="h-4 w-4 text-primary" />
-                <span>Email Alert Template</span>
+                <span>Email Alert Template (Demo Preview)</span>
               </CardTitle>
               <CardDescription>
-                Sample payment notification template rendered locally.
+                Sample payment notification template rendered locally in Demo Mode.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3 text-xs">
@@ -205,7 +234,35 @@ export default function DashboardNotificationsPage() {
               </pre>
             </CardContent>
           </Card>
-        ) : null}
+        ) : (
+          <Card className="lg:col-span-5">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Mail aria-hidden="true" className="h-4 w-4 text-primary" />
+                <span>Outbound Email Status</span>
+              </CardTitle>
+              <CardDescription>
+                Clear separation between live in-app payment alerts and transactional email.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3 text-xs text-muted-foreground">
+              <div className="flex items-center justify-between rounded-lg border border-border bg-background p-3">
+                <span className="font-medium text-foreground">In-app notifications</span>
+                <Badge variant="success">Active (PostgreSQL)</Badge>
+              </div>
+              <div className="flex items-center justify-between rounded-lg border border-border bg-background p-3">
+                <span className="font-medium text-foreground">Payment &amp; renewal emails</span>
+                <Badge variant="warning">Provider Not Configured</Badge>
+              </div>
+              <p className="leading-relaxed">
+                Verified USDC payments automatically create in-app notifications here. Outbound
+                email receipts and renewal reminders are not sent until a transactional SMTP /
+                email provider (such as Resend or Postmark) is configured—authentication emails
+                (signup verification and password reset) are managed separately by Supabase Auth.
+              </p>
+            </CardContent>
+          </Card>
+        )}
       </div>
     </div>
   );

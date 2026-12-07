@@ -32,7 +32,7 @@ interface WalletConnectorProps {
   showVerifyOwnership?: boolean;
   /** Mode override ('demo' uses clearly labeled demo preview fallback if desired) */
   mode?: "demo" | "production";
-  onVerifiedWallet?: (walletAddress: string) => void;
+  onVerifiedWallet?: (walletAddress: string, walletId?: string) => void;
 }
 
 export function WalletConnector({
@@ -167,6 +167,7 @@ export function WalletConnector({
       });
       const verifyJson = (await verifyRes.json()) as {
         ok: boolean;
+        data?: { wallet?: { id?: string } };
         error?: { message: string };
       };
 
@@ -176,7 +177,7 @@ export function WalletConnector({
       }
 
       setVerifiedAddress(connectedAddress);
-      onVerifiedWallet?.(connectedAddress);
+      onVerifiedWallet?.(connectedAddress, verifyJson.data?.wallet?.id);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Wallet signing was cancelled.";
       setError(

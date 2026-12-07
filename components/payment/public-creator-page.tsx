@@ -10,6 +10,7 @@ import {
   Copy,
   ExternalLink,
   EyeOff,
+  Flag,
   FlaskConical,
   Globe,
   Loader2,
@@ -17,10 +18,10 @@ import {
   Wallet,
 } from "lucide-react";
 import { useClient, useSendTransaction } from "@solana/react";
-import { useConnectedWallet } from "@solana/kit-plugin-wallet/react";
+import { useConnectedWallet, useSignMessage } from "@solana/kit-plugin-wallet/react";
 import { WalletConnector } from "@/components/wallet/wallet-connector";
 import type { BrowserSolanaClient } from "@/lib/solana/client";
-import { getSolanaNetworkConfig } from "@/lib/solana/config";
+import { getExplorerTxUrl, getSolanaNetworkConfig } from "@/lib/solana/config";
 import { buildUsdcTransferPlan, mapSolanaWalletError } from "@/lib/solana/usdc";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -34,6 +35,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import type { PublicCreatorPayload } from "@/lib/db/types";
 import { useDemoStore } from "@/lib/demo/demo-store";
 import { formatUsdcFromBaseUnits, parseUsdcToBaseUnits, shortenAddress } from "@/lib/money/usdc";
+import { abuseReportSchema, buildMembershipCancelMessage } from "@/lib/validation/schemas";
 import { cn } from "@/lib/utils";
 
 export function PublicCreatorPage({
@@ -113,7 +115,7 @@ export function PublicCreatorPage({
         amountBaseUnits: BigInt(p.amountBaseUnits),
         paymentType: p.paymentType,
         status: "confirmed" as const,
-        signature: "",
+        signature: p.transactionSignature ?? "",
         note: p.note ?? undefined,
         createdAt: p.confirmedAt ?? new Date().toISOString(),
       })),
@@ -144,6 +146,16 @@ export function PublicCreatorPage({
   );
 }
 
+interface SupporterMembershipStatusItem {
+  id: string;
+  membershipPlanId?: string;
+  tierName: string;
+  monthlyAmountBaseUnits: string;
+  lastPaymentAt: string;
+  suggestedRenewalAt: string;
+  status: "active" | "due_for_renewal" | "cancelled";
+}
+
 function PublicCreatorPageInner({
   requestedUsername,
   state,
@@ -155,6 +167,7 @@ function PublicCreatorPageInner({
   hydrated: boolean;
   isDemo: boolean;
 }) {
+  const { cancelDemoMembership } = useDemoStore();
   const normalizedSlug = requestedUsername.toLowerCase();
 
   const matchesDemoCreator = normalizedSlug === state.profile.username.toLowerCase();
@@ -173,6 +186,7 @@ function PublicCreatorPageInner({
   const client = useClient<BrowserSolanaClient>();
   const connected = useConnectedWallet(client);
   const sendTransaction = useSendTransaction(client);
+  const signMessageAction = useSignMessage(client);
   const networkCfg = React.useMemo(() => getSolanaNetworkConfig(), []);
 
   const [supporterNote, setSupporterNote] = React.useState("");
@@ -189,6 +203,80 @@ function PublicCreatorPageInner({
     explorerUrl: string;
     signature: string;
   } | null>(null);
+
+  // Supporter membership status & manual cancellation state
+  const [membershipStatuses, setMembershipStatuses] = React.useState<
+    SupporterMembershipStatusItem[]
+  >([]);
+  const [membershipLoading, setMembershipLoading] = React.useState(false);
+  const [membershipError, setMembershipError] = React.useState<string | null>(null);
+  const [confirmCancelId, setConfirmCancelId] = React.useState<string | null>(null);
+  const [cancellingId, setCancellingId] = React.useState<string | null>(null);
+  const [cancelSuccessMsg, setCancelSuccessMsg] = React.useState<string | null>(null);
+
+  // Public abuse report form state
+  const [reportOpen, setReportOpen] = React.useState(false);
+  const [reportReason, setReportReason] = React.useState("Impersonation or fake creator");
+  const [reportNote, setReportNote] = React.useState("");
+  const [reportSubmitting, setReportSubmitting] = React.useState(false);
+  const [reportFeedback, setReportFeedback] = React.useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
+
+  const activeSupporterWallet = connected?.account.address ?? null;
+
+  const fetchSupporterMembershipStatus = React.useCallback(async () => {
+    if (isDemo || !activeSupporterWallet || !state.profile.username) {
+      return;
+    }
+    setMembershipLoading(true);
+    setMembershipError(null);
+    try {
+      const qs = new URLSearchParams({
+        creatorUsername: state.profile.username,
+        supporterWallet: activeSupporterWallet,
+      });
+      const res = await fetch(`/api/public/memberships/status?${qs.toString()}`);
+      const json = (await res.json()) as {
+        ok: boolean;
+        data?: { memberships?: SupporterMembershipStatusItem[] };
+        error?: { message: string };
+      };
+      if (!res.ok || !json.ok) {
+        setMembershipError(json.error?.message ?? "Could not check membership status.");
+        return;
+      }
+      setMembershipStatuses(json.data?.memberships ?? []);
+    } catch {
+      setMembershipError("Could not reach membership status endpoint.");
+    } finally {
+      setMembershipLoading(false);
+    }
+  }, [isDemo, activeSupporterWallet, state.profile.username]);
+
+  React.useEffect(() => {
+    if (isDemo || !activeSupporterWallet || !state.profile.username) {
+      return;
+    }
+    let active = true;
+    const qs = new URLSearchParams({
+      creatorUsername: state.profile.username,
+      supporterWallet: activeSupporterWallet,
+    });
+    fetch(`/api/public/memberships/status?${qs.toString()}`)
+      .then((res) => res.json())
+      .then((json: { ok?: boolean; data?: { memberships?: SupporterMembershipStatusItem[] } }) => {
+        if (!active) return;
+        if (json.ok) {
+          setMembershipStatuses(json.data?.memberships ?? []);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isDemo, activeSupporterWallet, state.profile.username]);
 
   if (!hydrated) {
     return (
@@ -375,6 +463,9 @@ function PublicCreatorPageInner({
             explorerUrl: verifyJson.data.explorerUrl ?? "#",
             signature: txSignature,
           });
+          if (mode === "membership") {
+            void fetchSupporterMembershipStatus();
+          }
           return;
         }
 
@@ -398,6 +489,132 @@ function PublicCreatorPageInner({
       setLiveError(mapped.message);
     }
   }
+
+  async function handleConfirmCancelMembership(item: SupporterMembershipStatusItem) {
+    setMembershipError(null);
+    setCancelSuccessMsg(null);
+
+    if (isDemo) {
+      cancelDemoMembership(item.id);
+      setConfirmCancelId(null);
+      setCancelSuccessMsg(`Demo membership "${item.tierName}" marked cancelled locally.`);
+      return;
+    }
+
+    if (!activeSupporterWallet) {
+      setMembershipError("Connect your Solana wallet to verify cancellation.");
+      return;
+    }
+
+    setCancellingId(item.id);
+    try {
+      const timestampIso = new Date().toISOString();
+      const message = buildMembershipCancelMessage({
+        supporterMembershipId: item.id,
+        supporterWallet: activeSupporterWallet,
+        timestampIso,
+      });
+
+      const sigBytes = await signMessageAction.dispatchAsync(
+        new TextEncoder().encode(message)
+      );
+      const signatureBase64 = btoa(String.fromCharCode(...sigBytes));
+
+      const res = await fetch("/api/public/memberships/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          supporterMembershipId: item.id,
+          supporterWallet: activeSupporterWallet,
+          signatureBase64,
+          timestampIso,
+        }),
+      });
+      const json = (await res.json()) as { ok: boolean; error?: { message: string } };
+      if (!res.ok || !json.ok) {
+        setMembershipError(json.error?.message ?? "Could not cancel membership.");
+        return;
+      }
+
+      setConfirmCancelId(null);
+      setCancelSuccessMsg(
+        `Cancelled "${item.tierName}". CreatorPay never performs automatic recurring debits.`
+      );
+      await fetchSupporterMembershipStatus();
+    } catch (err) {
+      const mapped = mapSolanaWalletError(err);
+      setMembershipError(mapped.message);
+    } finally {
+      setCancellingId(null);
+    }
+  }
+
+  async function handleSubmitAbuseReport(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setReportFeedback(null);
+
+    const parsed = abuseReportSchema.safeParse({
+      creatorUsername: state.profile.username,
+      reason: reportReason,
+      note: reportNote.trim() || undefined,
+    });
+    if (!parsed.success) {
+      setReportFeedback({
+        type: "error",
+        message: parsed.error.issues[0]?.message ?? "Check your report details.",
+      });
+      return;
+    }
+
+    setReportSubmitting(true);
+    try {
+      const res = await fetch("/api/public/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(parsed.data),
+      });
+      const json = (await res.json()) as {
+        ok: boolean;
+        data?: { mode?: string };
+        error?: { message: string };
+      };
+      if (!res.ok || !json.ok) {
+        setReportFeedback({
+          type: "error",
+          message: json.error?.message ?? "Could not submit report right now.",
+        });
+        return;
+      }
+      setReportNote("");
+      setReportFeedback({
+        type: "success",
+        message:
+          json.data?.mode === "demo"
+            ? "Demo Mode: Report validated locally (no database entry created)."
+            : "Report submitted confidentially for moderator review. Thank you.",
+      });
+    } catch {
+      setReportFeedback({
+        type: "error",
+        message: "Network error while sending report.",
+      });
+    } finally {
+      setReportSubmitting(false);
+    }
+  }
+
+  const displayedSupporterMemberships: SupporterMembershipStatusItem[] = isDemo
+    ? state.supporterMemberships.map((m) => ({
+        id: m.id,
+        tierName: m.tierName,
+        monthlyAmountBaseUnits: m.monthlyAmountBaseUnits.toString(),
+        lastPaymentAt: m.lastPaymentAt,
+        suggestedRenewalAt: m.suggestedRenewalAt,
+        status: m.status,
+      }))
+    : activeSupporterWallet
+      ? membershipStatuses
+      : [];
 
   const confirmedPublicHistory = state.payments.filter((p) => p.status === "confirmed");
 
@@ -886,14 +1103,33 @@ function PublicCreatorPageInner({
                     {confirmedPublicHistory.slice(0, 4).map((p) => (
                       <div
                         key={p.id}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background p-3 text-xs"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background p-3 text-xs"
                       >
-                        <div>
+                        <div className="min-w-0">
                           <p className="font-mono text-foreground">
                             {shortenAddress(p.supporterWallet, 4)}
                           </p>
                           {p.note ? (
                             <p className="mt-0.5 text-muted-foreground">&ldquo;{p.note}&rdquo;</p>
+                          ) : null}
+                          {!isDemo && p.signature ? (
+                            <div className="mt-1 flex flex-wrap items-center gap-2.5 text-[11px]">
+                              <a
+                                href={getExplorerTxUrl(p.signature, networkCfg.network)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 font-medium text-primary underline-offset-2 hover:underline"
+                              >
+                                <span>Solana Explorer</span>
+                                <ExternalLink aria-hidden="true" className="h-3 w-3" />
+                              </a>
+                              <Link
+                                href={`/receipt/${p.id}`}
+                                className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                              >
+                                Receipt
+                              </Link>
+                            </div>
                           ) : null}
                         </div>
                         <div className="text-right">
@@ -911,6 +1147,217 @@ function PublicCreatorPageInner({
                   Recent supporter transactions are private for this creator.
                 </p>
               )}
+            </CardContent>
+          </Card>
+
+          {/* Supporter Membership Status & Manual Cancellation */}
+          {(activeTiers.length > 0 || displayedSupporterMemberships.length > 0) && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Your Membership Status</CardTitle>
+                <CardDescription>
+                  Manual monthly renewal only — cancel or renew anytime with your wallet.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3 text-xs">
+                {!isDemo && !activeSupporterWallet ? (
+                  <p className="rounded-lg border border-dashed border-border p-3 text-muted-foreground">
+                    Connect your Solana wallet above to check your membership status with @
+                    {state.profile.username}.
+                  </p>
+                ) : membershipLoading ? (
+                  <p className="text-muted-foreground">Checking wallet membership status...</p>
+                ) : displayedSupporterMemberships.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-border p-3 text-muted-foreground">
+                    No active or past memberships found for this wallet.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {displayedSupporterMemberships.map((m) => (
+                      <div
+                        key={m.id}
+                        className="space-y-2 rounded-lg border border-border bg-background p-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="font-semibold text-foreground">{m.tierName}</p>
+                            <p className="tabular-nums text-muted-foreground">
+                              Suggested renewal:{" "}
+                              {new Date(m.suggestedRenewalAt).toLocaleDateString("en-US")}
+                            </p>
+                          </div>
+                          <div className="text-right">
+                            <UsdcAmount
+                              baseUnits={BigInt(m.monthlyAmountBaseUnits)}
+                              className="font-semibold"
+                            />
+                            <div className="mt-1">
+                              <Badge
+                                variant={
+                                  m.status === "active"
+                                    ? "success"
+                                    : m.status === "due_for_renewal"
+                                      ? "warning"
+                                      : "secondary"
+                                }
+                              >
+                                {m.status === "active"
+                                  ? "Active"
+                                  : m.status === "due_for_renewal"
+                                    ? "Renewal suggested"
+                                    : "Cancelled"}
+                              </Badge>
+                            </div>
+                          </div>
+                        </div>
+
+                        {m.status !== "cancelled" ? (
+                          confirmCancelId === m.id ? (
+                            <div className="space-y-2 rounded-lg border border-rose-200 bg-rose-50/70 p-2.5 dark:border-rose-900/50 dark:bg-rose-950/40">
+                              <p className="font-medium text-foreground">
+                                Confirm cancelling &ldquo;{m.tierName}&rdquo;?
+                              </p>
+                              <p className="text-[11px] text-muted-foreground">
+                                {!isDemo
+                                  ? "Your wallet will sign a free cancellation message (no transaction or gas fee)."
+                                  : "Demo preview cancellation updates your local state immediately."}
+                              </p>
+                              <div className="flex flex-wrap gap-2">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="destructive"
+                                  disabled={cancellingId === m.id}
+                                  onClick={() => void handleConfirmCancelMembership(m)}
+                                >
+                                  {cancellingId === m.id ? "Cancelling..." : "Confirm Cancel"}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  disabled={cancellingId === m.id}
+                                  onClick={() => setConfirmCancelId(null)}
+                                >
+                                  Keep Membership
+                                </Button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex flex-wrap gap-2 pt-1">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setMode("membership");
+                                  if (m.membershipPlanId) setSelectedTierId(m.membershipPlanId);
+                                }}
+                              >
+                                Renew Manually
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setConfirmCancelId(m.id)}
+                              >
+                                Cancel Membership
+                              </Button>
+                            </div>
+                          )
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {membershipError ? (
+                  <p role="alert" className="text-rose-600 dark:text-rose-400">
+                    {membershipError}
+                  </p>
+                ) : null}
+                {cancelSuccessMsg ? (
+                  <p role="status" className="text-emerald-700 dark:text-emerald-300">
+                    {cancelSuccessMsg}
+                  </p>
+                ) : null}
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Confidential Abuse Reporting */}
+          <Card>
+            <CardContent className="space-y-3 p-4 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Notice impersonation or abuse?</span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setReportOpen((prev) => !prev);
+                    setReportFeedback(null);
+                  }}
+                >
+                  <Flag aria-hidden="true" className="h-3.5 w-3.5" />
+                  <span>{reportOpen ? "Close Report" : "Report Page"}</span>
+                </Button>
+              </div>
+
+              {reportOpen ? (
+                <form onSubmit={handleSubmitAbuseReport} noValidate className="space-y-3 border-t border-border pt-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="abuse-reason">Reason</Label>
+                    <select
+                      id="abuse-reason"
+                      value={reportReason}
+                      onChange={(e) => setReportReason(e.target.value)}
+                      className="flex h-10 w-full rounded-lg border border-input bg-background px-3 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <option value="Impersonation or fake creator">
+                        Impersonation or fake creator
+                      </option>
+                      <option value="Scam or misleading payment links">
+                        Scam or misleading payment links
+                      </option>
+                      <option value="Spam or abusive content">Spam or abusive content</option>
+                      <option value="Trademark or copyright violation">
+                        Trademark or copyright violation
+                      </option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="abuse-note">Additional details (optional)</Label>
+                    <Textarea
+                      id="abuse-note"
+                      placeholder="Provide context without sharing any private personal data..."
+                      value={reportNote}
+                      onChange={(e) => setReportNote(e.target.value)}
+                      maxLength={280}
+                      rows={2}
+                    />
+                  </div>
+
+                  {reportFeedback ? (
+                    <p
+                      role={reportFeedback.type === "error" ? "alert" : "status"}
+                      className={
+                        reportFeedback.type === "error"
+                          ? "text-rose-600 dark:text-rose-400"
+                          : "text-emerald-700 dark:text-emerald-300"
+                      }
+                    >
+                      {reportFeedback.message}
+                    </p>
+                  ) : null}
+
+                  <Button type="submit" size="sm" variant="outline" disabled={reportSubmitting}>
+                    {reportSubmitting ? "Submitting..." : "Submit Confidential Report"}
+                  </Button>
+                </form>
+              ) : null}
             </CardContent>
           </Card>
         </div>

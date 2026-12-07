@@ -242,3 +242,25 @@ export const membershipTierSchema = z.object({
   imageUrl: optionalImageSourceSchema,
   isActive: z.boolean(),
 });
+
+export const abuseReportSchema = z.object({
+  creatorUsername: usernameSchema,
+  reason: z.string().trim().min(3, "Provide a brief reason.").max(120, "Reason must be 120 characters or fewer."),
+  note: z.string().trim().max(280, "Additional details must be 280 characters or fewer.").optional(),
+});
+
+/**
+ * Deterministic message signed by a supporter's wallet when cancelling a manual monthly membership.
+ */
+export function buildMembershipCancelMessage(params: {
+  supporterMembershipId: string;
+  supporterWallet: string;
+  timestampIso: string;
+}): string {
+  return [
+    "CreatorPay Manual Membership Cancellation",
+    `Membership: ${params.supporterMembershipId}`,
+    `Wallet: ${params.supporterWallet}`,
+    `Timestamp: ${params.timestampIso}`,
+  ].join("\n");
+}

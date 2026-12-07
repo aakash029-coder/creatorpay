@@ -226,6 +226,81 @@ export async function getCreatorPaymentsAndMetrics(
   };
 }
 
+export const ANALYTICS_BATCH_SIZE = 200;
+export const ANALYTICS_MAX_ROWS = 10_000;
+
+export interface AllCreatorPaymentsResult {
+  payments: PaymentRow[];
+  truncated: boolean;
+  maxRows: number;
+}
+
+/**
+ * Fetches matching payments in 200-row batches up to ANALYTICS_MAX_ROWS (10,000) and flags
+ * whether additional older rows exist beyond the per-request ceiling.
+ */
+export async function listAllCreatorPayments(
+  creatorId: string,
+  filters: Omit<PaymentHistoryQuery, "page" | "limit"> & { maxRows?: number } = {}
+): Promise<AllCreatorPaymentsResult> {
+  const supabase = await createSupabaseServerClient();
+  const maxRows = Math.max(1, filters.maxRows ?? ANALYTICS_MAX_ROWS);
+  const collected: PaymentRow[] = [];
+  let reachedFullBatchesToCap = false;
+
+  const buildFilteredQuery = (fromIdx: number, toIdx: number) => {
+    let builder = supabase
+      .from("payments")
+      .select(
+        "id, creator_id, membership_plan_id, supporter_wallet_address, creator_wallet_address, token_mint_address, amount_base_units, token_decimals, transaction_signature, network, payment_type, status, supporter_note, failure_reason, confirmed_at, created_at"
+      )
+      .eq("creator_id", creatorId)
+      .order("created_at", { ascending: false })
+      .range(fromIdx, toIdx);
+
+    if (filters.status) builder = builder.eq("status", filters.status);
+    if (filters.paymentType) builder = builder.eq("payment_type", filters.paymentType);
+    if (filters.from) builder = builder.gte("created_at", filters.from);
+    if (filters.to) builder = builder.lte("created_at", filters.to);
+    return builder;
+  };
+
+  for (let offset = 0; offset < maxRows; offset += ANALYTICS_BATCH_SIZE) {
+    const end = Math.min(offset + ANALYTICS_BATCH_SIZE - 1, maxRows - 1);
+    const expectedCount = end - offset + 1;
+    const { data, error } = await buildFilteredQuery(offset, end);
+    if (error) {
+      throw new Error("Could not load creator payments.");
+    }
+
+    const batch = (data as PaymentRow[] | null) ?? [];
+    collected.push(...batch);
+    if (batch.length < expectedCount) {
+      reachedFullBatchesToCap = false;
+      break;
+    }
+    if (collected.length >= maxRows) {
+      reachedFullBatchesToCap = true;
+      break;
+    }
+  }
+
+  let truncated = false;
+  if (reachedFullBatchesToCap) {
+    const { data: probeData, error: probeError } = await buildFilteredQuery(maxRows, maxRows);
+    if (probeError) {
+      throw new Error("Could not verify creator payment record limits.");
+    }
+    truncated = ((probeData as PaymentRow[] | null) ?? []).length > 0;
+  }
+
+  return {
+    payments: collected,
+    truncated,
+    maxRows,
+  };
+}
+
 function escapeCsvCell(value: string): string {
   const safe = /^[=+\-@]/.test(value) ? `'${value}` : value;
   return `"${safe.replace(/"/g, '""')}"`;

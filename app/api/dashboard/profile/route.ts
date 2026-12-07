@@ -10,7 +10,12 @@ export async function GET() {
   const env = getPublicEnv();
   if (env.NEXT_PUBLIC_APP_MODE === "demo") {
     const demo = createInitialDemoState().profile;
-    return apiOk({ mode: "demo", profile: demo, walletAddress: demo.walletAddress });
+    return apiOk({
+      mode: "demo",
+      profile: demo,
+      walletId: demo.walletAddress ? "demo-wallet-1" : null,
+      walletAddress: demo.walletAddress,
+    });
   }
 
   const user = await getAuthenticatedUser();
@@ -20,23 +25,25 @@ export async function GET() {
 
   try {
     const profile = await getOwnCreatorProfile(user.id);
+    let walletId: string | null = null;
     let walletAddress: string | null = null;
 
     if (profile) {
       const supabase = await createSupabaseServerClient();
       const { data: wallet } = await supabase
         .from("wallets")
-        .select("wallet_address")
+        .select("id, wallet_address")
         .eq("creator_id", profile.id)
         .eq("network", env.NEXT_PUBLIC_SOLANA_NETWORK)
         .eq("is_verified", true)
         .eq("is_primary", true)
         .maybeSingle();
 
+      walletId = (wallet?.id as string | null) ?? null;
       walletAddress = (wallet?.wallet_address as string | null) ?? null;
     }
 
-    return apiOk({ mode: "production", profile, walletAddress });
+    return apiOk({ mode: "production", profile, walletId, walletAddress });
   } catch {
     return apiError("PROFILE_LOAD_FAILED", "Could not load your creator profile.", 500);
   }

@@ -26,6 +26,10 @@ export async function GET() {
         ...m,
         monthlyAmountBaseUnits: m.monthlyAmountBaseUnits.toString(),
       })),
+      supporterMemberships: demo.supporterMemberships.map((s) => ({
+        ...s,
+        monthlyAmountBaseUnits: s.monthlyAmountBaseUnits.toString(),
+      })),
     });
   }
 
@@ -36,21 +40,57 @@ export async function GET() {
 
   const profile = await getOwnCreatorProfile(user.id);
   if (!profile) {
-    return apiOk({ mode: "production", profileRequired: true, plans: [] });
+    return apiOk({
+      mode: "production",
+      profileRequired: true,
+      plans: [],
+      supporterMemberships: [],
+    });
   }
 
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase
-    .from("membership_plans")
-    .select("id, name, description, monthly_amount_base_units, benefits, image_url, is_active, sort_order")
-    .eq("creator_id", profile.id)
-    .order("sort_order", { ascending: true });
+  const [plansRes, supportersRes] = await Promise.all([
+    supabase
+      .from("membership_plans")
+      .select("id, name, description, monthly_amount_base_units, benefits, image_url, is_active, sort_order")
+      .eq("creator_id", profile.id)
+      .order("sort_order", { ascending: true }),
+    supabase
+      .from("supporter_memberships")
+      .select(
+        "id, membership_plan_id, supporter_wallet_address, last_payment_at, suggested_renewal_at, status, cancelled_at, membership_plans(name, monthly_amount_base_units)"
+      )
+      .eq("creator_id", profile.id)
+      .order("last_payment_at", { ascending: false })
+      .limit(100),
+  ]);
 
-  if (error) {
+  if (plansRes.error) {
     return apiError("LOAD_FAILED", "Could not load membership tiers.", 500);
   }
 
-  return apiOk({ mode: "production", plans: data ?? [] });
+  const supporterMemberships = (supportersRes.data ?? []).map((row) => {
+    const plan = Array.isArray(row.membership_plans)
+      ? row.membership_plans[0]
+      : row.membership_plans;
+    return {
+      id: row.id as string,
+      membershipPlanId: row.membership_plan_id as string,
+      tierName: (plan?.name as string | undefined) ?? "Supporter Tier",
+      monthlyAmountBaseUnits: String(plan?.monthly_amount_base_units ?? "0"),
+      supporterWallet: row.supporter_wallet_address as string,
+      lastPaymentAt: row.last_payment_at as string,
+      suggestedRenewalAt: row.suggested_renewal_at as string,
+      status: row.status as "active" | "due_for_renewal" | "cancelled",
+      cancelledAt: (row.cancelled_at as string | null) ?? null,
+    };
+  });
+
+  return apiOk({
+    mode: "production",
+    plans: plansRes.data ?? [],
+    supporterMemberships,
+  });
 }
 
 export async function POST(request: Request) {

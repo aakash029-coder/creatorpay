@@ -63,3 +63,19 @@ export async function updateNotificationReadStatus(
 
   return (data as NotificationRow | null) ?? null;
 }
+
+export async function markAllUserNotificationsRead(userId: string): Promise<void> {
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase
+    .from("notifications")
+    .update({
+      is_read: true,
+      read_at: new Date().toISOString(),
+    })
+    .eq("user_id", userId)
+    .eq("is_read", false);
+
+  if (error) {
+    throw new Error("Could not mark notifications as read.");
+  }
+}

@@ -1,15 +1,8 @@
-import { z } from "zod";
 import { apiError, apiOk } from "@/lib/api/response";
 import { getPublicEnv } from "@/lib/config/env";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
-import { usernameSchema } from "@/lib/validation/schemas";
-
-const reportSchema = z.object({
-  creatorUsername: usernameSchema,
-  reason: z.string().trim().min(3, "Provide a brief reason.").max(120),
-  note: z.string().trim().max(280).optional(),
-});
+import { abuseReportSchema } from "@/lib/validation/schemas";
 
 export async function POST(request: Request) {
   const ip = getClientIp(request);
@@ -26,7 +19,7 @@ export async function POST(request: Request) {
 
   try {
     const body: unknown = await request.json();
-    const parsed = reportSchema.safeParse(body);
+    const parsed = abuseReportSchema.safeParse(body);
     if (!parsed.success) {
       return apiError(
         "INVALID_REPORT",

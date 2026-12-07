@@ -25,11 +25,22 @@ interface TierItem {
   isActive: boolean;
 }
 
+interface SupporterMembershipRow {
+  id: string;
+  tierName: string;
+  supporterWallet: string;
+  monthlyAmountBaseUnits: bigint;
+  lastPaymentAt: string;
+  suggestedRenewalAt: string;
+  status: "active" | "due_for_renewal" | "cancelled";
+}
+
 export function MembershipManager() {
   const isProd = getPublicEnv().NEXT_PUBLIC_APP_MODE === "production";
   const { state, saveMembershipTier, toggleMembershipActive } = useDemoStore();
   const [prodLoading, setProdLoading] = React.useState(isProd);
   const [prodTiers, setProdTiers] = React.useState<TierItem[]>([]);
+  const [prodSupporters, setProdSupporters] = React.useState<SupporterMembershipRow[]>([]);
   const [name, setName] = React.useState("");
   const [description, setDescription] = React.useState("");
   const [amountText, setAmountText] = React.useState("10");
@@ -43,7 +54,10 @@ export function MembershipManager() {
   const [error, setError] = React.useState<string | null>(null);
   const [savedMsg, setSavedMsg] = React.useState<string | null>(null);
 
-  const fetchProdMemberships = React.useCallback(async (): Promise<TierItem[]> => {
+  const fetchProdMemberships = React.useCallback(async (): Promise<{
+    tiers: TierItem[];
+    supporters: SupporterMembershipRow[];
+  }> => {
     const res = await fetch("/api/dashboard/memberships");
     const json = (await res.json()) as {
       ok: boolean;
@@ -57,25 +71,48 @@ export function MembershipManager() {
           image_url: string | null;
           is_active: boolean;
         }>;
+        supporterMemberships?: Array<{
+          id: string;
+          tierName: string;
+          supporterWallet: string;
+          monthlyAmountBaseUnits: string | number;
+          lastPaymentAt: string;
+          suggestedRenewalAt: string;
+          status: "active" | "due_for_renewal" | "cancelled";
+        }>;
       };
     };
-    return (json.data?.plans ?? []).map((p) => ({
-      id: p.id,
-      name: p.name,
-      description: p.description,
-      monthlyAmountBaseUnits: BigInt(p.monthly_amount_base_units),
-      benefits: Array.isArray(p.benefits) ? p.benefits : [],
-      imageUrl: p.image_url ?? "",
-      isActive: p.is_active,
-    }));
+    return {
+      tiers: (json.data?.plans ?? []).map((p) => ({
+        id: p.id,
+        name: p.name,
+        description: p.description,
+        monthlyAmountBaseUnits: BigInt(p.monthly_amount_base_units),
+        benefits: Array.isArray(p.benefits) ? p.benefits : [],
+        imageUrl: p.image_url ?? "",
+        isActive: p.is_active,
+      })),
+      supporters: (json.data?.supporterMemberships ?? []).map((s) => ({
+        id: s.id,
+        tierName: s.tierName,
+        supporterWallet: s.supporterWallet,
+        monthlyAmountBaseUnits: BigInt(s.monthlyAmountBaseUnits),
+        lastPaymentAt: s.lastPaymentAt,
+        suggestedRenewalAt: s.suggestedRenewalAt,
+        status: s.status,
+      })),
+    };
   }, []);
 
   React.useEffect(() => {
     if (!isProd) return;
     let active = true;
     fetchProdMemberships()
-      .then((tiers) => {
-        if (active) setProdTiers(tiers);
+      .then(({ tiers, supporters }) => {
+        if (active) {
+          setProdTiers(tiers);
+          setProdSupporters(supporters);
+        }
       })
       .catch(() => {})
       .finally(() => {
@@ -157,7 +194,9 @@ export function MembershipManager() {
             setError(json.error?.message ?? "Could not create membership tier.");
             return;
           }
-          setProdTiers(await fetchProdMemberships());
+          const updated = await fetchProdMemberships();
+          setProdTiers(updated.tiers);
+          setProdSupporters(updated.supporters);
           setName("");
           setDescription("");
           setImageUrl("");
@@ -195,7 +234,9 @@ export function MembershipManager() {
         body: JSON.stringify({ isActive: !tier.isActive }),
       });
       if (res.ok) {
-        setProdTiers(await fetchProdMemberships());
+        const updated = await fetchProdMemberships();
+        setProdTiers(updated.tiers);
+        setProdSupporters(updated.supporters);
       }
     } finally {
       setTogglingId(null);
@@ -401,16 +442,25 @@ export function MembershipManager() {
             </CardContent>
           </Card>
 
-          {!isProd ? (
-            <Card>
-              <CardHeader>
-                <CardTitle>Sample Renewal Schedule</CardTitle>
-                <CardDescription>
-                  Local preview of how manual monthly supporter renewals are tracked.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-2.5">
-                {state.supporterMemberships.map((item) => (
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                {isProd ? "Supporter Renewals & Status" : "Sample Renewal Schedule"}
+              </CardTitle>
+              <CardDescription>
+                {isProd
+                  ? "Tracks verified membership payments and upcoming 30-day manual renewal dates."
+                  : "Local preview of how manual monthly supporter renewals are tracked."}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2.5">
+              {(isProd ? prodSupporters : state.supporterMemberships).length === 0 ? (
+                <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+                  No supporter memberships recorded yet. Supporters appear here once they confirm a
+                  monthly tier payment on-chain.
+                </p>
+              ) : (
+                (isProd ? prodSupporters : state.supporterMemberships).map((item) => (
                   <div
                     key={item.id}
                     className="flex flex-col justify-between gap-2 rounded-lg border border-border bg-background p-3.5 text-xs sm:flex-row sm:items-center"
@@ -446,10 +496,10 @@ export function MembershipManager() {
                       </Badge>
                     </div>
                   </div>
-                ))}
-              </CardContent>
-            </Card>
-          ) : null}
+                ))
+              )}
+            </CardContent>
+          </Card>
         </div>
       </div>
     </div>

@@ -4,7 +4,7 @@ import { getPublicEnv } from "@/lib/config/env";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { verifyWalletMessageSignature } from "@/lib/solana/wallet-auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
-import { solanaAddressSchema } from "@/lib/validation/schemas";
+import { solanaAddressSchema, buildMembershipCancelMessage } from "@/lib/validation/schemas";
 
 const cancelSchema = z.object({
   supporterMembershipId: z.string().uuid(),
@@ -12,19 +12,6 @@ const cancelSchema = z.object({
   signatureBase64: z.string().min(32).max(256),
   timestampIso: z.string().datetime(),
 });
-
-export function buildMembershipCancelMessage(params: {
-  supporterMembershipId: string;
-  supporterWallet: string;
-  timestampIso: string;
-}): string {
-  return [
-    "CreatorPay Manual Membership Cancellation",
-    `Membership: ${params.supporterMembershipId}`,
-    `Wallet: ${params.supporterWallet}`,
-    `Timestamp: ${params.timestampIso}`,
-  ].join("\n");
-}
 
 export async function POST(request: Request) {
   const ip = getClientIp(request);

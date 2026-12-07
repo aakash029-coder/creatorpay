@@ -15,13 +15,13 @@ However, submitting **today without the 3 fast improvements below** creates an a
 
 ---
 
-## Three Blocking Pre-Submission Improvements (Estimated Effort: 1–2 Focused Days)
+## Three Blocking Pre-Submission Improvements
 
 | # | Gap Today | Required Fix Before Clicking "Submit" | Why Reviewers Care |
 |---|---|---|---|
-| **1** | Repository exists only locally (`git log` has 0 commits) | Make clean initial commit(s), add MIT `LICENSE`, and push to public GitHub | Reviewers inspect commit history, code modularity, CI badge, and license immediately |
-| **2** | Production backend not yet run on hosted Supabase/Vercel | Provision free-tier Supabase + Vercel Devnet staging, run migrations `0001`–`0005`, test real signup + nonce wallet link | Proves the app works end-to-end in cloud Production Mode (`NEXT_PUBLIC_APP_MODE=production`) |
-| **3** | No live Solana Explorer Devnet transaction proof yet | Fund a Devnet wallet, execute 3–5 real Phantom/Solflare Devnet USDC tips + 1 membership renewal, record the 90s video from [DEMO_SCRIPT.md](file:///Users/aakash/creatorpay/docs/DEMO_SCRIPT.md), and paste Explorer links into Section 11 of [GRANT_APPLICATION.md](file:///Users/aakash/creatorpay/docs/grant/GRANT_APPLICATION.md) | Separates "tested against mocks" from "verified working on Solana Devnet with real wallets" |
+| **1** | Latest local commits await push & Vercel redeploy | Push updated `main` commits cleanly to GitHub so CI & `https://creatorpay-kappa.vercel.app` run the latest MVP code | Ensures reviewers inspect and test the exact latest codebase |
+| **2** | Live Auth/SMTP & Devnet creator setup not yet exercised end-to-end | Verify live signup email, `@handle`/email login, password reset, and signed-nonce Devnet wallet linking on `creatorpay-kappa.vercel.app` | Proves Cloud Production Mode (`NEXT_PUBLIC_APP_MODE=production`) works outside unit mocks |
+| **3** | No live Solana Explorer Devnet transaction proof yet | Fund a Devnet wallet, execute 3–5 real Phantom/Solflare Devnet USDC tips + 1 membership renewal/cancellation, record the 90s video from [DEMO_SCRIPT.md](file:///Users/aakash/creatorpay/docs/DEMO_SCRIPT.md), and paste Explorer links into Section 11 of [GRANT_APPLICATION.md](file:///Users/aakash/creatorpay/docs/grant/GRANT_APPLICATION.md) | Separates mocked verification from confirmed Solana Devnet on-chain activity |
 
 ---
 

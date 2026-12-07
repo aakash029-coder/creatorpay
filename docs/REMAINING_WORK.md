@@ -1,46 +1,59 @@
 # Remaining Work & Launch Roadmap — CreatorPay
 
-**Last Updated:** 2026-12-06 (Week 6, Day 42)  
-**Note for Founder:** Nothing below requires writing complex new product features—the MVP codebase is built. Follow these steps strictly in priority order (`P0` -> `P1` -> `P2` -> `P3`).
+**Last Updated:** 2026-12-07  
+**Current Infrastructure State:**
+- GitHub repository (`main`) + MIT `LICENSE` + GitHub Actions CI (`lint`, `typecheck`, `test`, `build`) are in place (`97d9774` + latest local MVP completion commits await push).
+- Live Supabase project (`ytouccfjpnzbwzvkwfxd`) has migrations `0001` through `0007` applied (`@aakashgoswami` provisioned cleanly, pre-0007 backup exported).
+- Live Vercel deployment (`https://creatorpay-kappa.vercel.app`) is online with verified `NEXT_PUBLIC_APP_URL` and server-side Supabase credentials, awaiting push/redeploy of the latest local MVP fixes.
+- **Live traction:** `0` real external creators, `0` live on-chain payments verified yet, `NEXT_PUBLIC_ENABLE_MAINNET_PAYMENTS=false`.
 
 ---
 
-## Priority P0 — Before Publishing or Submitting Grants (1–2 Days)
+## Completed MVP Features Ready to Deploy
 
-- [ ] **P0.1 Initialize Git History & Push to GitHub:**
-  - Add a standard `LICENSE` file (MIT recommended in [LICENSE_RECOMMENDATION.md](file:///Users/aakash/creatorpay/docs/LICENSE_RECOMMENDATION.md)).
-  - Verify `git status` excludes `.env*`, `.next/`, `node_modules/`, and `test-results/`.
-  - Create initial commits and push to a public GitHub repository (with founder approval).
-- [ ] **P0.2 Add Simple GitHub Actions CI Workflow:**
-  - Run `npm ci`, `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` automatically on pull requests.
-- [ ] **P0.3 Deploy Devnet Staging (Vercel + Supabase):**
-  - Create a Supabase project, run `supabase/migrations/0001` through `0005` sequentially, configure redirect URLs for `/auth/callback`, and deploy to Vercel with `NEXT_PUBLIC_APP_MODE=production`, `NEXT_PUBLIC_SOLANA_NETWORK=solana:devnet`, and `NEXT_PUBLIC_ENABLE_MAINNET_PAYMENTS=false`.
-- [ ] **P0.4 Execute Live Devnet End-to-End Test:**
-  - Connect Phantom/Solflare on Devnet, sign the wallet-linking nonce on `/dashboard/profile`, complete at least 3 Devnet USDC tips + 1 monthly membership payment on `/creator/[username]`, verify `/receipt/[id]` links to Solana Explorer (`?cluster=devnet`), and record a 90s/3m demo video ([DEMO_SCRIPT.md](file:///Users/aakash/creatorpay/docs/DEMO_SCRIPT.md)).
-- [ ] **P0.5 Fill Final Grant Links & Submit:**
-  - Insert the live GitHub URL, staging URL, Demo Video URL, and Devnet Explorer tx links into [GRANT_APPLICATION.md](file:///Users/aakash/creatorpay/docs/grant/GRANT_APPLICATION.md).
+- Supporter membership status lookup (`/api/public/memberships/status`) and wallet-signed cancellation UI with explicit confirmation (`/api/public/memberships/cancel`) on `/creator/[username]`.
+- Creator supporter membership & 30-day manual renewal tracking in Production Mode (`/dashboard/memberships`).
+- Creator verified wallet unlink flow (`DELETE /api/wallets/[id]`) with confirmation in `/dashboard/profile`.
+- Confidential abuse report form (`POST /api/public/reports`) on public creator pages.
+- Batched analytics & CSV export (`listAllCreatorPayments` in 200-row chunks up to `10,000` most recent records per request, with explicit `truncated` / header warnings) + paginated transaction ledger on `/dashboard/analytics`.
+- Genuine Solana Explorer + receipt links on verified production transactions (`/creator/[username]`, `/dashboard`, `/dashboard/analytics`).
+- Production `Mark All Read` in-app notifications (`PATCH /api/dashboard/notifications`) with clear separation from unconfigured outbound payment emails.
 
 ---
 
-## Priority P1 — Live Devnet Pilot With Real Creators (Weeks 7–8)
+## Priority P0 — Live Devnet Verification & Grant Submission Blockers
 
-- [ ] **P1.1 Add Optional Real Transactional Email Sender (Resend / Postmark):** Connect payment receipt & renewal reminder emails using `lib/notifications/email-preview.ts` templates.
-- [ ] **P1.2 Onboard 5–10 Early Pilot Creators on Devnet:** Observe real onboarding time, wallet-linking UX friction, and supporter mobile wallet flows; fix every discovered UX snag.
-- [ ] **P1.3 Capture Live Extension & Receipt Screenshots:** Complete the pending items in [SCREENSHOT_CHECKLIST.md](file:///Users/aakash/creatorpay/docs/SCREENSHOT_CHECKLIST.md).
+- [ ] **P0.1 Push Latest Local Commits & Redeploy Vercel:**
+  - Push latest `main` commits to GitHub so `https://creatorpay-kappa.vercel.app` serves `/api/health` diagnostics, simplified RLS queries, and all completed MVP UIs.
+- [ ] **P0.2 Verify Supabase Auth URLs & Custom SMTP End-to-End:**
+  - Confirm Supabase Auth `Site URL` (`https://creatorpay-kappa.vercel.app`), `Redirect URLs` (`/auth/callback`), and custom SMTP delivery by executing live signup verification, email/`@aakashgoswami` login, and password reset.
+- [ ] **P0.3 Execute Live Devnet Solana Wallet Tests:**
+  - Connect Phantom/Solflare on Devnet, sign the wallet-linking nonce on `/dashboard/profile`, complete at least 3 Devnet USDC tips + 1 monthly membership payment + 1 signed membership cancellation on `/creator/[username]`, verify `/receipt/[id]` + Solana Explorer (`?cluster=devnet`) links, and record a 90s–3m live demo video ([DEMO_SCRIPT.md](file:///Users/aakash/creatorpay/docs/DEMO_SCRIPT.md)).
+- [ ] **P0.4 Finalize Grant Application Links:**
+  - Add the public GitHub URL, live Vercel URL, Demo Video URL, and live Devnet Explorer transaction signatures into [GRANT_APPLICATION.md](file:///Users/aakash/creatorpay/docs/grant/GRANT_APPLICATION.md).
+
+---
+
+## Priority P1 — Live Devnet Pilot With Real Creators
+
+- [ ] **P1.1 Add Optional Transactional Email Provider (Resend / Postmark):** Wire confirmed payment receipts & manual renewal reminders using `lib/notifications/email-preview.ts` templates.
+- [ ] **P1.2 Move Avatar/Tier Uploads to Object Storage:** Replace base64 `data:image/*` profile/tier image strings with Supabase Storage bucket uploads.
+- [ ] **P1.3 Enable Supabase Auth Leaked-Password Protection:** Turn on HaveIBeenPwned protection in Supabase Auth settings and promote/allowlist at least one admin account for `/admin`.
+- [ ] **P1.4 Onboard 5–10 Early Pilot Creators on Devnet:** Measure onboarding friction and supporter mobile wallet UX.
 
 ---
 
 ## Priority P2 — Required Before Unlocking Mainnet Beta (`NEXT_PUBLIC_ENABLE_MAINNET_PAYMENTS=true`)
 
 - [ ] **P2.1 Provision Dedicated Production Solana RPC:** Set authenticated private Mainnet RPC credentials in server-only `SOLANA_RPC_URL`.
-- [ ] **P2.2 Upgrade Rate Limiting to Distributed Store:** Replace in-memory `lib/security/rate-limit.ts` map with Upstash Redis (or equivalent) across multi-instance Vercel serverless functions.
-- [ ] **P2.3 Connect Production Error Monitoring & Alerts:** Wire Sentry / structured log alerts for `5xx` errors, RPC timeouts, and payment verification anomalies.
-- [ ] **P2.4 Re-Verify Live Supabase RLS & Independent Code Review:** Run an adversarial check on live Supabase RLS policies and have an external Solana developer inspect `/api/payments/verify` + `0003_payment_verification_rpc.sql` before setting `NEXT_PUBLIC_ENABLE_MAINNET_PAYMENTS=true`.
+- [ ] **P2.2 Upgrade Rate Limiting to Distributed Store:** Replace in-memory `lib/security/rate-limit.ts` map with Upstash Redis across multi-instance Vercel serverless functions.
+- [ ] **P2.3 Connect Production Error Monitoring & Alerts:** Wire Sentry / structured alerts for `5xx` errors, RPC timeouts, and payment verification anomalies.
+- [ ] **P2.4 Independent Security & RLS Review:** External Solana/Postgres review of `/api/payments/verify`, `0003_payment_verification_rpc.sql`, and live RLS before setting `NEXT_PUBLIC_ENABLE_MAINNET_PAYMENTS=true`.
 
 ---
 
-## Priority P3 — Post-MVP Roadmap Features (Only After Pilot Proof)
+## Priority P3 — Post-MVP Roadmap (Conditional on Pilot Demand)
 
-- [ ] Solana Actions / Blinks support for `/creator/[username]`.
-- [ ] Creator webhooks & Discord/Telegram supporter notifications.
-- [ ] Custom creator domains & verified supporter role/perk gating.
+- [ ] Solana Actions / Blinks (`/api/actions/[username]`).
+- [ ] Creator webhooks & Discord/Telegram alerts.
+- [ ] Custom domains & supporter perk gating.

@@ -4,7 +4,7 @@ import { generateKeyPairSigner, getAddressFromPublicKey, signBytes } from "@sola
 import { computeCreatorAnalytics, filterPaymentsByRange } from "@/lib/analytics/creator-analytics";
 import { buildPaymentEmailPreview } from "@/lib/notifications/email-preview";
 import { verifyWalletMessageSignature } from "@/lib/solana/wallet-auth";
-import { buildMembershipCancelMessage } from "@/app/api/public/memberships/cancel/route";
+import { buildMembershipCancelMessage } from "@/lib/validation/schemas";
 
 describe("Week 5 Analytics, Manual Memberships, Notifications & Admin Security", () => {
   afterEach(() => {

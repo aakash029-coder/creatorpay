@@ -18,8 +18,8 @@ CreatorPay lets any creator publish a clean payment page (`/creator/[username]`)
 
 ## Current Project Status (Honest Snapshot)
 
-- **Implemented & Verified Locally:** Full Next.js App Router frontend, Demo Mode creator dashboard, profile/tip/membership/QR sharing tools, Supabase Auth & PostgreSQL schema + RLS migrations (`0001`–`0005`), `@solana/kit` + Wallet Standard integration, `TransferChecked` builder, independent RPC verifier, analytics, safe `/embed/[username]` widget, `/admin` console, `47` Vitest tests, and `21` Playwright Chrome E2E tests.
-- **Not Yet Live-Deployed:** Staging deployment to Vercel + live Supabase PostgreSQL execution and live Phantom/Solflare Devnet wallet signing tests await external Supabase/RPC credentials and founder deployment approval. Mainnet Beta payments are intentionally locked (`NEXT_PUBLIC_ENABLE_MAINNET_PAYMENTS=false`).
+- **Implemented Locally & Tested:** Full Next.js App Router frontend, Demo Mode creator workspace, Production Mode Supabase Auth SSR & permanent Creator Handles (`0001`–`0007`), `@solana/kit` + Wallet Standard integration, signed-nonce wallet link/unlink, `TransferChecked` builder, independent RPC verifier, supporter membership status & signed cancellation UI, confidential abuse reporting UI, batched analytics + CSV export (up to `10,000` most recent records per request with explicit truncation notice), safe `/embed/[username]` widget, `/admin` console, Vitest unit/integration suite, and Playwright Chrome E2E suite.
+- **Cloud & Live Verification Status:** Supabase production project (`ytouccfjpnzbwzvkwfxd`, migrations `0001`–`0007`) and Vercel staging (`https://creatorpay-kappa.vercel.app`) are provisioned; pushing the latest local commits, running live SMTP signup/login/reset, and executing live Phantom/Solflare Devnet USDC transactions remain before onboarding real creators. Mainnet Beta payments remain intentionally locked (`NEXT_PUBLIC_ENABLE_MAINNET_PAYMENTS=false`).
 
 ---
 

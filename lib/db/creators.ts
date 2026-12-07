@@ -126,6 +126,8 @@ export async function getPublicCreatorByUsername(
               supporterWallet: p.supporterWallet,
               amountBaseUnits: p.amountBaseUnits.toString(),
               paymentType: p.paymentType,
+              transactionSignature: p.signature,
+              network: env.NEXT_PUBLIC_SOLANA_NETWORK,
               note: p.note ?? null,
               confirmedAt: p.createdAt,
             }))
@@ -191,7 +193,9 @@ export async function getPublicCreatorByUsername(
     const admin = createSupabaseAdminClient();
     const { data: paid } = await admin
       .from("payments")
-      .select("id, supporter_wallet_address, amount_base_units, payment_type, supporter_note, confirmed_at")
+      .select(
+        "id, supporter_wallet_address, amount_base_units, payment_type, transaction_signature, network, supporter_note, confirmed_at"
+      )
       .eq("creator_id", creatorId)
       .eq("status", "confirmed")
       .order("confirmed_at", { ascending: false })
@@ -202,6 +206,8 @@ export async function getPublicCreatorByUsername(
       supporterWallet: p.supporter_wallet_address ?? null,
       amountBaseUnits: String(p.amount_base_units ?? "0"),
       paymentType: p.payment_type ?? "tip",
+      transactionSignature: p.transaction_signature ?? null,
+      network: p.network ?? env.NEXT_PUBLIC_SOLANA_NETWORK,
       note: p.supporter_note ?? null,
       confirmedAt: p.confirmed_at ?? null,
     }));

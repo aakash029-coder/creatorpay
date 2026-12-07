@@ -115,14 +115,13 @@ Summarized from verified pricing and documentation in [COMPETITOR_ANALYSIS.md](f
 
 ## 10. Current Status (Strictly Verified Facts)
 
-- **Implemented Locally & Automated-Test Verified:**
-  - Complete Next.js 16 frontend (`39` routes across public marketing, auth, `/dashboard/*`, `/creator/[username]`, `/receipt/[id]`, `/embed/[username]`, `/admin`, and API handlers).
-  - Full Supabase PostgreSQL schema (`5` migrations in `supabase/migrations/`), RLS policies, signed-nonce wallet auth (`Ed25519` via `@solana/kit`), `TransferChecked` builder, independent RPC verifier, analytics engine, CSV exporter, and rate limiter.
-  - Automated checks verified across unit tests, security tests, build, and Playwright Chrome UI walkthroughs (exact post-final-edit test counts recorded in [FINAL_PRODUCT_REPORT.md](file:///Users/aakash/creatorpay/docs/FINAL_PRODUCT_REPORT.md)).
-- **Not Yet Completed (External Dependencies):**
-  - Not yet deployed to live Vercel + live Supabase cloud staging.
-  - Migrations `0001`–`0005` have not yet been executed on a live hosted Supabase database.
-  - Live browser wallet-extension signing (Phantom/Solflare) on Solana Devnet has not yet been executed end-to-end against live Devnet RPC.
+- **Implemented & Cloud-Connected (`ytouccfjpnzbwzvkwfxd` + `creatorpay-kappa.vercel.app`):**
+  - Complete Next.js 16 frontend and API routes across public marketing, auth/permanent Creator Handles, `/dashboard/*`, `/creator/[username]`, `/receipt/[id]`, `/embed/[username]`, `/admin`, and supporter membership status/cancellation.
+  - Live Supabase PostgreSQL schema (`0001`–`0007` applied on `ytouccfjpnzbwzvkwfxd`) with table-specific RLS policies, signed-nonce wallet auth (`Ed25519` via `@solana/kit`), `TransferChecked` builder, independent RPC verifier, batched analytics + CSV exporter (up to `10,000` most recent rows per request with explicit truncation notice), confidential abuse reporting, and rate limiter.
+  - Automated checks verified across unit tests, security tests, production build, and Playwright Chrome UI walkthroughs (`tests/`, `e2e/`).
+- **Not Yet Completed (Remaining Pre-Grant Milestones):**
+  - Pushing the latest local MVP completion commits to GitHub and redeploying `https://creatorpay-kappa.vercel.app`.
+  - Live browser wallet-extension signing (Phantom/Solflare) on Solana Devnet end-to-end against live Devnet RPC, plus live SMTP auth email testing.
   - Mainnet Beta payments remain locked (`false`) and unready until Devnet staging passes live verification.
   - **Live metrics:** 0 active creators, \$0 volume, 0 external contributors.
 
@@ -233,12 +232,12 @@ CreatorPay is committed to publishing the full application, database migrations,
 
 ## 21. Honest Weaknesses & Why a Reviewer Might Reject This Application Today
 
-A diligent grant reviewer will immediately notice several real gaps if submitted today without completing M1–M2 first:
+A diligent grant reviewer will immediately notice several real gaps if submitted today without completing live Devnet validation first:
 
-1. **No Live Deployed URL or Public GitHub Repo Yet:** Right now CreatorPay exists locally in `/Users/aakash/creatorpay` rather than on a public GitHub URL and live Vercel staging deployment.
+1. **Latest Refactor Awaits Final Redeploy:** While GitHub, Supabase (`0001`–`0007`), and `https://creatorpay-kappa.vercel.app` exist, the newest local MVP features must be pushed and redeployed before external testing.
 2. **Zero Live On-Chain Devnet Transaction Proof Yet:** All `TransferChecked` and RPC verifier logic passes unit tests and `@solana/kit` cryptographic primitives locally, but no real Phantom/Solflare signature has been broadcast on Solana Devnet yet.
 3. **Zero Real Creators / Supporters / Traction:** Because the product has not launched publicly, customer demand and willingness of audiences to pay in USDC instead of cards remain **unproven assumptions**.
 4. **Distribution & "Cold Start" Risk for Mainstream Creators:** Manual monthly renewals (by design in MVP) reduce retention compared to Stripe/Patreon auto-billing unless CreatorPay wins specifically among crypto-native creators first.
 5. **Solo Beginner Founder Execution Risk:** While engineering discipline and security tests are strong, operating live Mainnet money flows requires disciplined incident response, RPC reliability, and external security review.
 
-**Actionable Recommendation:** Complete **GitHub publication + live Vercel/Supabase Devnet staging + 1 recorded Phantom Devnet end-to-end video** (~1–2 focused days) *before* clicking Submit on external grant forms. That single step eliminates weaknesses #1 and #2 overnight.
+**Actionable Recommendation:** Push the final commits to GitHub, redeploy Vercel, test live email/wallet flows on Devnet, and attach **1 recorded Phantom Devnet end-to-end video + live Explorer links** *before* clicking Submit on external grant forms.

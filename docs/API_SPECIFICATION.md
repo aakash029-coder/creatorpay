@@ -59,8 +59,8 @@
 | `POST` | `/api/payments/intent` | Public | `{ creatorUsername, paymentType: "tip" \| "membership", amountBaseUnits, membershipPlanId?, supporterWallet?, note? }` | Server looks up creator's verified wallet & validates amount against min/max or plan price. Creates `payments` row with `status = 'pending'`. Returns `{ intentId, destinationWallet, usdcMint, decimals: 6, amountBaseUnits, network }`. |
 | `POST` | `/api/payments/verify` | Public | `{ intentId, transactionSignature, supporterWallet }` | Validates signature format, transitions `pending` -> `submitted`, fetches tx from Solana RPC, verifies mint/decimals/destination/amount/status/uniqueness, and atomically confirms or rejects. |
 | `GET` | `/api/payments/[id]/receipt` | Public | `id` (UUID) | Returns non-sensitive receipt summary (`status`, `amountBaseUnits`, `network`, `transactionSignature`, `confirmedAt`, creator username) for supporter confirmation screens. |
-| `GET` | `/api/dashboard/payments` | Auth | `?status=&type=&from=&to=&page=1&limit=20` | Paginated payment history for authenticated creator. |
-| `GET` | `/api/dashboard/payments/export` | Auth | `?from=&to=` | Downloads CSV of verified (`confirmed`) payments for the authenticated creator. |
+| `GET` | `/api/dashboard/payments` | Auth | `?status=&type=&from=&to=&page=1&limit=20&all=false` | Paginated payment history (or batched up to `10,000` rows when `all=true`, returning `truncated` + `maxRows`). |
+| `GET` | `/api/dashboard/payments/export` | Auth | `?from=&to=` | Downloads CSV of verified (`confirmed`) payments up to `10,000` rows per request (`X-CreatorPay-Row-Limit`, `X-CreatorPay-Truncated`). |
 
 ### 2.6 Memberships (Supporter Tracking — Week 5)
 | Method | Path | Auth | Request / Query | Response & Notes |

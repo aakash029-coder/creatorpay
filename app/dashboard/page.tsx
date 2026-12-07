@@ -584,18 +584,28 @@ export default function DashboardPage() {
                         {new Date(payment.createdAt).toLocaleDateString("en-US")}
                       </span>
                       {isProd && payment.signature && payment.signature !== "Pending signature" ? (
-                        <a
-                          href={getExplorerTxUrl(
-                            payment.signature,
-                            getPublicEnv().NEXT_PUBLIC_SOLANA_NETWORK
-                          )}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-foreground hover:bg-secondary"
-                        >
-                          <ExternalLink aria-hidden="true" className="h-3 w-3" />
-                          <span>View on Explorer</span>
-                        </a>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <a
+                            href={getExplorerTxUrl(
+                              payment.signature,
+                              getPublicEnv().NEXT_PUBLIC_SOLANA_NETWORK
+                            )}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-foreground hover:bg-secondary"
+                          >
+                            <ExternalLink aria-hidden="true" className="h-3 w-3" />
+                            <span>View on Explorer</span>
+                          </a>
+                          {payment.status === "confirmed" ? (
+                            <Link
+                              href={`/receipt/${payment.id}`}
+                              className="inline-flex items-center rounded-md border border-border px-2.5 py-1 text-xs font-medium text-foreground hover:bg-secondary"
+                            >
+                              Receipt
+                            </Link>
+                          ) : null}
+                        </div>
                       ) : null}
                     </div>
                   </div>

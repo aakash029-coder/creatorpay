@@ -84,6 +84,8 @@ interface DemoStoreContextValue {
   updateTipConfig: (tipConfig: SampleTipConfig) => void;
   saveMembershipTier: (tier: SampleMembershipTier) => void;
   toggleMembershipActive: (id: string) => void;
+  cancelDemoMembership: (id: string) => void;
+  unlinkDemoWallet: () => void;
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
   resetDemoState: () => void;
@@ -155,6 +157,29 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     [persist]
   );
 
+  const cancelDemoMembership = React.useCallback(
+    (id: string) => {
+      persist((prev) => ({
+        ...prev,
+        supporterMemberships: prev.supporterMemberships.map((m) =>
+          m.id === id ? { ...m, status: "cancelled" as const } : m
+        ),
+      }));
+    },
+    [persist]
+  );
+
+  const unlinkDemoWallet = React.useCallback(() => {
+    persist((prev) => ({
+      ...prev,
+      profile: {
+        ...prev.profile,
+        walletAddress: "",
+        walletState: "disconnected",
+      },
+    }));
+  }, [persist]);
+
   const markNotificationRead = React.useCallback(
     (id: string) => {
       persist((prev) => ({
@@ -191,6 +216,8 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         updateTipConfig,
         saveMembershipTier,
         toggleMembershipActive,
+        cancelDemoMembership,
+        unlinkDemoWallet,
         markNotificationRead,
         markAllNotificationsRead,
         resetDemoState,

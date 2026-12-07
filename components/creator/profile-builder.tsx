@@ -28,6 +28,7 @@ interface ProfileFormState {
   xUrl: string;
   youtubeUrl: string;
   instagramUrl: string;
+  walletId: string | null;
   walletAddress: string;
   isPublic: boolean;
 }
@@ -43,12 +44,13 @@ const EMPTY_PROD_PROFILE: ProfileFormState = {
   xUrl: "",
   youtubeUrl: "",
   instagramUrl: "",
+  walletId: null,
   walletAddress: "",
-  isPublic: true,
+  isPublic: false,
 };
 
 export function ProfileBuilder() {
-  const { state, hydrated, revision, updateProfile } = useDemoStore();
+  const { state, hydrated, revision, updateProfile, unlinkDemoWallet } = useDemoStore();
   const isProd = getPublicEnv().NEXT_PUBLIC_APP_MODE === "production";
   const [prodLoading, setProdLoading] = React.useState(isProd);
   const [prodProfile, setProdProfile] = React.useState<ProfileFormState>(EMPTY_PROD_PROFILE);
@@ -63,6 +65,7 @@ export function ProfileBuilder() {
       .then((json) => {
         if (!active) return;
         const row = json.data?.profile;
+        const walletId = (json.data?.walletId as string | null) ?? null;
         const walletAddress = (json.data?.walletAddress as string | null) ?? "";
         if (row) {
           setProdProfile({
@@ -76,12 +79,13 @@ export function ProfileBuilder() {
             xUrl: row.x_url ?? "",
             youtubeUrl: row.youtube_url ?? "",
             instagramUrl: row.instagram_url ?? "",
+            walletId,
             walletAddress,
-            isPublic: row.is_public ?? true,
+            isPublic: row.is_public ?? false,
           });
           setSavedProdUsername(row.username ?? "");
         } else {
-          setProdProfile({ ...EMPTY_PROD_PROFILE, walletAddress });
+          setProdProfile({ ...EMPTY_PROD_PROFILE, walletId, walletAddress });
           setSavedProdUsername("");
         }
         setProdLoading(false);
@@ -112,7 +116,9 @@ export function ProfileBuilder() {
   return (
     <ProfileBuilderInner
       key={`${hydrated}-${revision}-${isProd ? `prod-${savedProdUsername}` : "demo"}`}
-      initialProfile={isProd ? prodProfile : state.profile}
+      initialProfile={
+        isProd ? prodProfile : { ...state.profile, walletId: state.profile.walletAddress ? "demo-wallet-1" : null }
+      }
       demoMeta={{
         walletState: state.profile.walletState,
         networkLabel: state.profile.networkLabel,
@@ -122,6 +128,7 @@ export function ProfileBuilder() {
       isProd={isProd}
       onProdSaved={(saved) => setSavedProdUsername(saved)}
       updateProfile={updateProfile}
+      unlinkDemoWallet={unlinkDemoWallet}
     />
   );
 }
@@ -134,6 +141,7 @@ function ProfileBuilderInner({
   isProd,
   onProdSaved,
   updateProfile,
+  unlinkDemoWallet,
 }: {
   initialProfile: ProfileFormState;
   demoMeta: { walletState: ReturnType<typeof useDemoStore>["state"]["profile"]["walletState"]; networkLabel: string };
@@ -142,12 +150,50 @@ function ProfileBuilderInner({
   isProd: boolean;
   onProdSaved: (username: string) => void;
   updateProfile: ReturnType<typeof useDemoStore>["updateProfile"];
+  unlinkDemoWallet: ReturnType<typeof useDemoStore>["unlinkDemoWallet"];
 }) {
   const [form, setForm] = React.useState<ProfileFormState>(initialProfile);
   const [saving, setSaving] = React.useState(false);
+  const [unlinkingWallet, setUnlinkingWallet] = React.useState(false);
+  const [confirmUnlink, setConfirmUnlink] = React.useState(false);
   const [error, setError] = React.useState<string | null>(initialLoadError);
   const [savedMessage, setSavedMessage] = React.useState<string | null>(null);
   const permanentHandle = savedUsername || form.username;
+
+  async function handleUnlinkWallet() {
+    setError(null);
+    setSavedMessage(null);
+
+    if (!isProd) {
+      unlinkDemoWallet();
+      setForm((p) => ({ ...p, walletId: null, walletAddress: "" }));
+      setConfirmUnlink(false);
+      setSavedMessage("Demo preview wallet unlinked. Link or enter another address to accept tips.");
+      return;
+    }
+
+    if (!form.walletId) {
+      setError("Verified wallet record ID is unavailable. Reload the page and try again.");
+      return;
+    }
+
+    setUnlinkingWallet(true);
+    try {
+      const res = await fetch(`/api/wallets/${form.walletId}`, { method: "DELETE" });
+      const json = (await res.json()) as { ok: boolean; error?: { message: string } };
+      if (!res.ok || !json.ok) {
+        setError(json.error?.message ?? "Could not unlink wallet right now.");
+        return;
+      }
+      setForm((p) => ({ ...p, walletId: null, walletAddress: "" }));
+      setConfirmUnlink(false);
+      setSavedMessage("Payout wallet unlinked. Verify a new Solana wallet before accepting payments.");
+    } catch {
+      setError("Network error while unlinking your payout wallet.");
+    } finally {
+      setUnlinkingWallet(false);
+    }
+  }
 
   function handleAvatarUpload(e: React.ChangeEvent<HTMLInputElement>) {
     setError(null);
@@ -343,11 +389,59 @@ function ProfileBuilderInner({
 
             <div className="space-y-2">
               <Label>Connected Solana wallet</Label>
+              {form.walletAddress ? (
+                <div className="flex flex-col gap-2 rounded-lg border border-border bg-secondary/30 p-3 text-xs sm:flex-row sm:items-center sm:justify-between">
+                  <div className="space-y-0.5">
+                    <p className="font-medium text-foreground">
+                      {isProd ? "Verified payout wallet" : "Preview payout wallet"}
+                    </p>
+                    <p className="font-mono text-muted-foreground">
+                      {shortenAddress(form.walletAddress, 6)}
+                    </p>
+                  </div>
+                  {confirmUnlink ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="destructive"
+                        disabled={unlinkingWallet}
+                        onClick={() => void handleUnlinkWallet()}
+                      >
+                        {unlinkingWallet ? "Unlinking..." : "Confirm Unlink"}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={unlinkingWallet}
+                        onClick={() => setConfirmUnlink(false)}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setConfirmUnlink(true)}
+                    >
+                      Unlink Wallet
+                    </Button>
+                  )}
+                </div>
+              ) : null}
               <WalletConnector
                 showVerifyOwnership
                 mode={isProd ? "production" : "demo"}
-                onVerifiedWallet={(addr) => {
-                  setForm((p) => ({ ...p, walletAddress: addr }));
+                onVerifiedWallet={(addr, verifiedWalletId) => {
+                  setForm((p) => ({
+                    ...p,
+                    walletAddress: addr,
+                    walletId: verifiedWalletId ?? p.walletId,
+                  }));
+                  setConfirmUnlink(false);
                   setSavedMessage(`Verified and linked wallet ${shortenAddress(addr, 6)}.`);
                 }}
               />

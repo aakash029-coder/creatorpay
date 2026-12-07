@@ -126,6 +126,8 @@ export interface PublicCreatorPayload {
     supporterWallet: string | null;
     amountBaseUnits: string;
     paymentType: "tip" | "membership";
+    transactionSignature: string | null;
+    network: SolanaNetwork;
     note: string | null;
     confirmedAt: string | null;
   }>;

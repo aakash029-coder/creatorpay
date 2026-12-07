@@ -49,6 +49,35 @@ test.describe("Week 5 Analytics, Notifications, Embed & Admin QA", () => {
     expect(embedText).not.toContain("@example.com");
     await expect(page.getByRole("link", { name: /Support @maya-illustrates/i })).toBeVisible();
 
+    // Verify new interactive MVP flows in Demo Mode across desktop & mobile
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto("/creator/maya-illustrates");
+    await expect(page.getByText("Your Membership Status")).toBeVisible();
+    await page.getByRole("button", { name: "Cancel Membership" }).first().click();
+    await expect(page.getByRole("button", { name: "Confirm Cancel" })).toBeVisible();
+    await page.getByRole("button", { name: "Confirm Cancel" }).click();
+    await expect(page.getByText(/marked cancelled locally/i)).toBeVisible();
+
+    // Verify confidential abuse report UI on public creator page
+    await page.getByRole("button", { name: "Report Page" }).click();
+    await page.getByLabel(/Additional details/i).fill("Automated E2E verification test");
+    await page.getByRole("button", { name: "Submit Confidential Report" }).click();
+    await expect(page.getByText(/Report validated locally/i)).toBeVisible();
+
+    // Verify wallet unlink action on /dashboard/profile
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/dashboard/profile");
+    await expect(page.getByRole("button", { name: "Unlink Wallet" })).toBeVisible();
+    await page.getByRole("button", { name: "Unlink Wallet" }).click();
+    await page.getByRole("button", { name: "Confirm Unlink" }).click();
+    await expect(page.getByText(/Demo preview wallet unlinked/i)).toBeVisible();
+
+    // Verify notifications Mark All Read action
+    await page.goto("/dashboard/notifications");
+    const markAllBtn = page.getByRole("button", { name: "Mark All Read" });
+    await markAllBtn.click();
+    await expect(markAllBtn).toBeDisabled();
+
     expect(consoleErrors).toEqual([]);
   });
 });

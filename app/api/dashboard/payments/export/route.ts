@@ -3,7 +3,7 @@ import { apiError } from "@/lib/api/response";
 import { getAuthenticatedUser } from "@/lib/auth/session";
 import { getPublicEnv } from "@/lib/config/env";
 import { getOwnCreatorProfile } from "@/lib/db/creators";
-import { formatPaymentsCsv, getCreatorPaymentsAndMetrics } from "@/lib/db/payments";
+import { formatPaymentsCsv, listAllCreatorPayments } from "@/lib/db/payments";
 import { createInitialDemoState } from "@/lib/demo/sample-data";
 
 export async function GET(request: Request) {
@@ -54,20 +54,20 @@ export async function GET(request: Request) {
     return apiError("PROFILE_REQUIRED", "Create your creator profile first.", 404);
   }
 
-  const data = await getCreatorPaymentsAndMetrics(profile.id, {
+  const { payments, truncated, maxRows } = await listAllCreatorPayments(profile.id, {
     status: "confirmed",
     from,
     to,
-    page: 1,
-    limit: 50,
   });
 
-  const csv = formatPaymentsCsv(data.payments);
+  const csv = formatPaymentsCsv(payments);
   return new NextResponse(csv, {
     status: 200,
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="creatorpay-${profile.username}-payments.csv"`,
+      "X-CreatorPay-Row-Limit": String(maxRows),
+      "X-CreatorPay-Truncated": truncated ? "true" : "false",
     },
   });
 }
