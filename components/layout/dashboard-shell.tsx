@@ -8,7 +8,6 @@ import {
   Bell,
   Coins,
   ExternalLink,
-  FlaskConical,
   LayoutDashboard,
   LogOut,
   RotateCcw,
@@ -16,7 +15,6 @@ import {
   UserCog,
   Users,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useDemoStore } from "@/lib/demo/demo-store";
 import { cn } from "@/lib/utils";
@@ -60,26 +58,18 @@ export function DashboardShell({
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      <div className="mb-6 flex flex-col justify-between gap-4 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-center">
-        {mode === "demo" ? (
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Badge variant="warning">
-              <FlaskConical aria-hidden="true" className="h-3.5 w-3.5" />
-              Demo Workspace
-            </Badge>
-            <span className="text-sm text-muted-foreground">
-              Sample creator metrics only — not live blockchain balances.
-            </span>
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Badge variant="success">Live Creator Workspace</Badge>
-            <span className="text-sm text-muted-foreground">
-              Authenticated via Supabase SSR session.
-            </span>
-          </div>
-        )}
+    <div className="mx-auto w-full max-w-6xl px-[clamp(1rem,3vw,1.5rem)] py-[clamp(1.5rem,3vw,2rem)]">
+      <div className="mb-6 flex flex-col justify-between gap-4 rounded-lg border border-border bg-card px-4 py-3.5 sm:flex-row sm:items-center">
+        <div>
+          <p className="text-sm font-semibold text-foreground">Creator Dashboard</p>
+          <p className="text-xs text-muted-foreground">
+            {mode === "demo"
+              ? "Local preview mode using sample creator data."
+              : publicHandle
+                ? `Managing public page /creator/${publicHandle}`
+                : "Set up your creator profile and link a Solana wallet to publish your page."}
+          </p>
+        </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {publicHandle ? (
@@ -87,15 +77,22 @@ export function DashboardShell({
               href={`/creator/${publicHandle}`}
               className="inline-flex h-10 min-h-10 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <span>View public page</span>
+              <span>View Public Page</span>
               <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
             </Link>
-          ) : null}
+          ) : (
+            <Link
+              href="/dashboard/profile"
+              className="inline-flex h-10 min-h-10 items-center justify-center rounded-lg bg-primary px-3.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Edit Profile
+            </Link>
+          )}
 
           {mode === "demo" ? (
             <Button variant="ghost" size="sm" onClick={resetDemoState}>
               <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
-              Reset demo
+              <span>Reset preview</span>
             </Button>
           ) : (
             <Button variant="outline" size="sm" onClick={handleSignOut} disabled={signingOut}>
@@ -106,11 +103,11 @@ export function DashboardShell({
         </div>
       </div>
 
-      <div className="grid gap-8 lg:grid-cols-12">
-        <aside className="min-w-0 lg:col-span-3">
+      <div className="grid grid-cols-1 gap-[clamp(1.25rem,2.5vw,2rem)] lg:grid-cols-[minmax(200px,225px)_minmax(0,1fr)]">
+        <aside className="min-w-0">
           <nav
             aria-label="Dashboard navigation"
-            className="flex gap-1.5 overflow-x-auto pb-2 lg:flex-col lg:overflow-visible lg:pb-0"
+            className="flex flex-wrap gap-1.5 lg:flex-col"
           >
             {DASHBOARD_NAV.map((item) => {
               const Icon = item.icon;
@@ -134,7 +131,7 @@ export function DashboardShell({
           </nav>
         </aside>
 
-        <div className="min-w-0 lg:col-span-9">{children}</div>
+        <div className="min-w-0">{children}</div>
       </div>
     </div>
   );

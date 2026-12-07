@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { MotionConfig } from "framer-motion";
 
 type Theme = "light" | "dark";
 
@@ -8,21 +9,18 @@ const THEME_STORAGE_KEY = "creatorpay-theme";
 const THEME_EVENT = "creatorpay-theme-change";
 
 function getClientTheme(): Theme {
-  if (typeof window === "undefined") return "light";
+  if (typeof window === "undefined") return "dark";
   const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
   if (stored === "dark" || stored === "light") return stored;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return "dark";
 }
 
 function subscribeTheme(onStoreChange: () => void): () => void {
-  const media = window.matchMedia("(prefers-color-scheme: dark)");
   window.addEventListener("storage", onStoreChange);
   window.addEventListener(THEME_EVENT, onStoreChange);
-  media.addEventListener("change", onStoreChange);
   return () => {
     window.removeEventListener("storage", onStoreChange);
     window.removeEventListener(THEME_EVENT, onStoreChange);
-    media.removeEventListener("change", onStoreChange);
   };
 }
 
@@ -32,7 +30,7 @@ interface ThemeContextValue {
 }
 
 const ThemeContext = React.createContext<ThemeContextValue>({
-  theme: "light",
+  theme: "dark",
   toggleTheme: () => {},
 });
 
@@ -40,7 +38,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const theme = React.useSyncExternalStore<Theme>(
     subscribeTheme,
     getClientTheme,
-    () => "light"
+    () => "dark"
   );
 
   React.useEffect(() => {
@@ -48,7 +46,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, [theme]);
 
   const toggleTheme = React.useCallback(() => {
-    const next: Theme = getClientTheme() === "light" ? "dark" : "light";
+    const next: Theme = getClientTheme() === "dark" ? "light" : "dark";
     document.documentElement.classList.add("disable-transitions");
     document.documentElement.classList.toggle("dark", next === "dark");
     window.localStorage.setItem(THEME_STORAGE_KEY, next);
@@ -60,7 +58,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  return <ThemeContext.Provider value={{ theme, toggleTheme }}>{children}</ThemeContext.Provider>;
+  return (
+    <MotionConfig reducedMotion="user">
+      <ThemeContext.Provider value={{ theme, toggleTheme }}>{children}</ThemeContext.Provider>
+    </MotionConfig>
+  );
 }
 
 export function useTheme() {

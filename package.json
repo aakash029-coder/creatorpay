@@ -38,6 +38,7 @@
     "@wallet-standard/app": "^1.1.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "framer-motion": "^15.0.1",
     "lucide-react": "^1.88.0",
     "next": "^16.5.0",
     "qrcode": "^1.5.4",

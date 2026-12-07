@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { Lato } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/layout/theme-provider";
 import { DemoBanner } from "@/components/layout/demo-banner";
@@ -9,15 +9,10 @@ import { DemoStoreProvider } from "@/lib/demo/demo-store";
 import { SolanaProvider } from "@/components/wallet/solana-provider";
 import { getPublicEnv } from "@/lib/config/env";
 
-const plusJakartaSans = Plus_Jakarta_Sans({
+const lato = Lato({
   subsets: ["latin"],
+  weight: ["300", "400", "700"],
   variable: "--font-sans",
-  display: "swap",
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  variable: "--font-mono",
   display: "swap",
 });
 
@@ -34,12 +29,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   const env = getPublicEnv();
 
   return (
-    <html
-      lang="en"
-      suppressHydrationWarning
-      className={`${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
-    >
-      <body className="flex min-h-screen flex-col">
+    <html lang="en" suppressHydrationWarning className={`${lato.variable} dark`}>
+      <body className="flex min-h-screen flex-col font-sans font-normal">
         <ThemeProvider>
           <SolanaProvider>
             <DemoStoreProvider>

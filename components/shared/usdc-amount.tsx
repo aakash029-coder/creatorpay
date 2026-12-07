@@ -18,14 +18,16 @@ export function UsdcAmount({
 
   if (formatted === "--") {
     return (
-      <span className={cn("font-mono tabular-nums text-muted-foreground", className)}>--</span>
+      <span className={cn("font-sans tabular-nums text-muted-foreground", className)}>--</span>
     );
   }
 
   return (
-    <span className={cn("font-mono tabular-nums", className)}>
+    <span className={cn("font-sans tabular-nums", className)}>
       ${formatted}
-      {showCurrency ? <span className="ml-1 text-[0.8em] font-medium text-muted-foreground">USDC</span> : null}
+      {showCurrency ? (
+        <span className="ml-1 text-[0.82em] font-medium text-muted-foreground">USDC</span>
+      ) : null}
     </span>
   );
 }
