@@ -19,6 +19,8 @@ Run each file in `supabase/migrations/` in the **Supabase SQL Editor** (or via `
 2. [0002_rls_policies.sql](file:///Users/aakash/creatorpay/supabase/migrations/0002_rls_policies.sql)
 3. [0003_payment_verification_rpc.sql](file:///Users/aakash/creatorpay/supabase/migrations/0003_payment_verification_rpc.sql)
 4. [0004_auth_bootstrap_and_payment_helpers.sql](file:///Users/aakash/creatorpay/supabase/migrations/0004_auth_bootstrap_and_payment_helpers.sql)
+5. [0005_memberships_and_admin.sql](file:///Users/aakash/creatorpay/supabase/migrations/0005_memberships_and_admin.sql)
+6. [0006_security_advisor_fixes.sql](file:///Users/aakash/creatorpay/supabase/migrations/0006_security_advisor_fixes.sql)
 
 ---
 
