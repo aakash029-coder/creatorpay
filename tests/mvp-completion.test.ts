@@ -11,6 +11,10 @@ describe("MVP Completion: Paginated Analytics, Wallet Unlink, Memberships, Repor
 
   afterEach(() => {
     process.env = { ...originalEnv };
+    vi.doUnmock("@/lib/supabase/server");
+    vi.doUnmock("@/lib/auth/session");
+    vi.doUnmock("@/lib/db/creators");
+    vi.doUnmock("@/lib/db/notifications");
     vi.restoreAllMocks();
   });
 
@@ -132,7 +136,7 @@ describe("MVP Completion: Paginated Analytics, Wallet Unlink, Memberships, Repor
     expect(capped.maxRows).toBe(200);
   });
 
-  it("enforces Demo vs Production boundaries on DELETE /api/wallets/[id]", async () => {
+  it("enforces Demo vs Production boundaries and public-page guard on DELETE /api/wallets/[id]", async () => {
     process.env.NEXT_PUBLIC_APP_MODE = "demo";
     let route = await import("@/app/api/wallets/[id]/route");
     let res = await route.DELETE(new NextRequest("http://localhost/api/wallets/w1"), {
@@ -140,11 +144,56 @@ describe("MVP Completion: Paginated Analytics, Wallet Unlink, Memberships, Repor
     });
     expect(res.status).toBe(400);
 
+    // Case 1: Published public creator page cannot unlink active primary wallet (409)
     vi.resetModules();
     process.env.NEXT_PUBLIC_APP_MODE = "production";
     process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "sb_publishable_test";
 
+    const blockedDeleteSpy = vi.fn();
+    vi.doMock("@/lib/auth/session", () => ({
+      getAuthenticatedUser: vi.fn().mockResolvedValue({
+        id: "user-1",
+        email: "creator@example.com",
+        mode: "production",
+      }),
+    }));
+    vi.doMock("@/lib/db/creators", () => ({
+      getOwnCreatorProfile: vi
+        .fn()
+        .mockResolvedValue({ id: "creator-1", username: "maya", is_public: true }),
+    }));
+    vi.doMock("@/lib/supabase/server", () => ({
+      createSupabaseServerClient: vi.fn().mockResolvedValue({
+        from: vi.fn().mockReturnValue({
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: {
+                    id: "11111111-1111-4111-8111-111111111111",
+                    is_primary: true,
+                    is_verified: true,
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+          delete: blockedDeleteSpy,
+        }),
+      }),
+    }));
+
+    route = await import("@/app/api/wallets/[id]/route");
+    res = await route.DELETE(new NextRequest("http://localhost/api/wallets/id"), {
+      params: Promise.resolve({ id: "11111111-1111-4111-8111-111111111111" }),
+    });
+    expect(res.status).toBe(409);
+    expect(blockedDeleteSpy).not.toHaveBeenCalled();
+
+    // Case 2: Private creator page can cleanly unlink owned wallet (200)
+    vi.resetModules();
     const eqCreatorSpy = vi.fn().mockResolvedValue({ error: null });
     const eqIdSpy = vi.fn().mockReturnValue({ eq: eqCreatorSpy });
 
@@ -156,11 +205,27 @@ describe("MVP Completion: Paginated Analytics, Wallet Unlink, Memberships, Repor
       }),
     }));
     vi.doMock("@/lib/db/creators", () => ({
-      getOwnCreatorProfile: vi.fn().mockResolvedValue({ id: "creator-1", username: "maya" }),
+      getOwnCreatorProfile: vi
+        .fn()
+        .mockResolvedValue({ id: "creator-1", username: "maya", is_public: false }),
     }));
     vi.doMock("@/lib/supabase/server", () => ({
       createSupabaseServerClient: vi.fn().mockResolvedValue({
         from: vi.fn().mockReturnValue({
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: {
+                    id: "11111111-1111-4111-8111-111111111111",
+                    is_primary: true,
+                    is_verified: true,
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+          }),
           delete: vi.fn().mockReturnValue({
             eq: eqIdSpy,
           }),
@@ -175,6 +240,141 @@ describe("MVP Completion: Paginated Analytics, Wallet Unlink, Memberships, Repor
     expect(res.status).toBe(200);
     expect(eqIdSpy).toHaveBeenCalledWith("id", "11111111-1111-4111-8111-111111111111");
     expect(eqCreatorSpy).toHaveBeenCalledWith("creator_id", "creator-1");
+
+    // Case 3: Non-owned or missing wallet returns 404
+    vi.resetModules();
+    vi.doMock("@/lib/auth/session", () => ({
+      getAuthenticatedUser: vi.fn().mockResolvedValue({
+        id: "user-1",
+        email: "creator@example.com",
+        mode: "production",
+      }),
+    }));
+    vi.doMock("@/lib/db/creators", () => ({
+      getOwnCreatorProfile: vi
+        .fn()
+        .mockResolvedValue({ id: "creator-1", username: "maya", is_public: false }),
+    }));
+    vi.doMock("@/lib/supabase/server", () => ({
+      createSupabaseServerClient: vi.fn().mockResolvedValue({
+        from: vi.fn().mockReturnValue({
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+              }),
+            }),
+          }),
+        }),
+      }),
+    }));
+
+    route = await import("@/app/api/wallets/[id]/route");
+    res = await route.DELETE(new NextRequest("http://localhost/api/wallets/id"), {
+      params: Promise.resolve({ id: "11111111-1111-4111-8111-111111111111" }),
+    });
+    expect(res.status).toBe(404);
+  });
+
+  it("checks both creator_handles and private creator_profiles for username availability without leaking user data", async () => {
+    process.env.NEXT_PUBLIC_APP_MODE = "production";
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "sb_publishable_test";
+
+    // Path A: Migration 0008 RPC active
+    const rpcSpy = vi.fn().mockImplementation(async (_fn: string, params: { p_handle: string }) => ({
+      data: params.p_handle !== "aakashgoswami",
+      error: null,
+    }));
+
+    vi.doMock("@/lib/auth/session", () => ({
+      getAuthenticatedUser: vi.fn().mockResolvedValue(null),
+    }));
+    vi.doMock("@/lib/supabase/server", () => ({
+      createSupabaseServerClient: vi.fn(),
+      createSupabaseAdminClient: vi.fn().mockReturnValue({ rpc: rpcSpy }),
+    }));
+
+    const checkRoute = await import("@/app/api/public/creators/check-username/route");
+
+    const takenRes = await checkRoute.GET(
+      new Request("http://localhost/api/public/creators/check-username?username=aakashgoswami", {
+        headers: { "x-forwarded-for": "198.51.100.10" },
+      })
+    );
+    const takenJson = (await takenRes.json()) as {
+      ok: boolean;
+      data?: { available: boolean; normalized?: string; reason?: string };
+    };
+    expect(takenRes.status).toBe(200);
+    expect(takenJson.data?.available).toBe(false);
+    expect(takenJson.data?.normalized).toBe("aakashgoswami");
+
+    // Case-insensitive duplicate
+    const upperRes = await checkRoute.GET(
+      new Request("http://localhost/api/public/creators/check-username?username=AakashGoswami", {
+        headers: { "x-forwarded-for": "198.51.100.11" },
+      })
+    );
+    const upperJson = (await upperRes.json()) as { data?: { available: boolean; normalized?: string } };
+    expect(upperJson.data?.available).toBe(false);
+    expect(upperJson.data?.normalized).toBe("aakashgoswami");
+
+    // Unused valid handle
+    const freeRes = await checkRoute.GET(
+      new Request("http://localhost/api/public/creators/check-username?username=fresh-creator-2027", {
+        headers: { "x-forwarded-for": "198.51.100.12" },
+      })
+    );
+    const freeJson = (await freeRes.json()) as { data?: { available: boolean; normalized?: string } };
+    expect(freeJson.data?.available).toBe(true);
+    expect(freeJson.data?.normalized).toBe("fresh-creator-2027");
+
+    // Reserved & invalid handles
+    for (const bad of ["admin", "forgot-password", "ab", "bad!!slug"]) {
+      const badRes = await checkRoute.GET(
+        new Request(
+          `http://localhost/api/public/creators/check-username?username=${encodeURIComponent(bad)}`,
+          { headers: { "x-forwarded-for": `198.51.100.${bad.length + 20}` } }
+        )
+      );
+      const badJson = (await badRes.json()) as { data?: { available: boolean } };
+      expect(badJson.data?.available).toBe(false);
+    }
+
+    // Path B: Fallback when RPC 0008 is not yet deployed checks creator_handles + creator_profiles
+    vi.resetModules();
+    vi.doMock("@/lib/auth/session", () => ({
+      getAuthenticatedUser: vi.fn().mockResolvedValue(null),
+    }));
+    vi.doMock("@/lib/supabase/server", () => ({
+      createSupabaseServerClient: vi.fn(),
+      createSupabaseAdminClient: vi.fn().mockReturnValue({
+        rpc: vi.fn().mockResolvedValue({
+          data: null,
+          error: { code: "PGRST202", message: "Could not find function is_creator_handle_available" },
+        }),
+        from: vi.fn((table: string) => ({
+          select: vi.fn().mockReturnValue({
+            ilike: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue({
+                data:
+                  table === "creator_handles"
+                    ? [{ user_id: "d3282cc9-75cd-4f09-b7e1-7bf29bd5f198" }]
+                    : [],
+                error: null,
+              }),
+            }),
+          }),
+        })),
+      }),
+    }));
+
+    const { checkUsernameAvailability } = await import("@/lib/db/creators");
+    const fallbackTaken = await checkUsernameAvailability("AakashGoswami");
+    expect(fallbackTaken.available).toBe(false);
+    expect(fallbackTaken).not.toHaveProperty("user_id");
+    expect(fallbackTaken).not.toHaveProperty("email");
   });
 
   it("handles mark-all-read notifications cleanly in Demo Mode and authenticated Production Mode", async () => {

@@ -90,4 +90,33 @@ test.describe("Rebuilt Authentication, Handles & /@handle Resolution", () => {
     await expect(page.getByText("Permanent Creator Handle")).toBeVisible();
     await expect(page.getByText("Locked")).toBeVisible();
   });
+
+  test("renders exactly one accessible H1 on auth and empty-state pages across viewports", async ({
+    page,
+  }) => {
+    const routesWithH1 = [
+      "/login",
+      "/signup",
+      "/forgot-password",
+      "/reset-password",
+      "/auth/verified",
+      "/auth/verified?status=error&reason=expired",
+      "/creator/nonexistent-creator-check",
+      "/embed/nonexistent-creator-check",
+      "/receipt/00000000-0000-4000-8000-000000000000",
+    ];
+
+    for (const vp of [
+      { width: 1280, height: 800 },
+      { width: 375, height: 812 },
+    ]) {
+      await page.setViewportSize(vp);
+      for (const route of routesWithH1) {
+        const res = await page.goto(route);
+        expect(res?.status()).toBe(200);
+        await expect(page.locator("h1")).toHaveCount(1);
+        await expect(page.locator("h1")).toBeVisible();
+      }
+    }
+  });
 });

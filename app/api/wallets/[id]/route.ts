@@ -30,6 +30,30 @@ export async function DELETE(
   }
 
   const supabase = await createSupabaseServerClient();
+  const { data: targetWallet, error: lookupError } = await supabase
+    .from("wallets")
+    .select("id, is_primary, is_verified")
+    .eq("id", id)
+    .eq("creator_id", profile.id)
+    .maybeSingle();
+
+  if (lookupError) {
+    return apiError("LOOKUP_FAILED", "Could not verify wallet status.", 500);
+  }
+
+  if (!targetWallet) {
+    return apiError("WALLET_NOT_FOUND", "Wallet record not found.", 404);
+  }
+
+  // Prevent leaving a published public creator page active without an active primary payout wallet.
+  if (profile.is_public && targetWallet.is_primary) {
+    return apiError(
+      "PAGE_PUBLIC_WALLET_REQUIRED",
+      "Unpublish your creator page (set Visibility to Private) before unlinking your active payout wallet.",
+      409
+    );
+  }
+
   const { error } = await supabase
     .from("wallets")
     .delete()

@@ -49,6 +49,23 @@ describe("Simplified Migration 0007 & Table-Specific RLS Guarantees", () => {
       "REVOKE ALL ON FUNCTION public.sync_creator_profile_suspension() FROM PUBLIC, anon, authenticated;"
     );
   });
+
+  it("secures forward migration 0008 is_creator_handle_available with SET search_path = '' and service_role-only grant", () => {
+    const migration0008Sql = fs.readFileSync(
+      path.join(process.cwd(), "supabase/migrations/0008_handle_availability_and_security.sql"),
+      "utf8"
+    );
+    expect(migration0008Sql).toContain("SET search_path = ''");
+    expect(migration0008Sql).not.toContain("SET search_path = public");
+    expect(migration0008Sql).toContain("FROM public.creator_handles ch");
+    expect(migration0008Sql).toContain("FROM public.creator_profiles cp");
+    expect(migration0008Sql).toContain(
+      "REVOKE ALL ON FUNCTION public.is_creator_handle_available(text, uuid) FROM PUBLIC, anon, authenticated;"
+    );
+    expect(migration0008Sql).toContain(
+      "GRANT EXECUTE ON FUNCTION public.is_creator_handle_available(text, uuid) TO service_role;"
+    );
+  });
 });
 
 describe("Simplified Client Boundaries (anon / authenticated / unverified rejection)", () => {

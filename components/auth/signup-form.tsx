@@ -199,7 +199,9 @@ export function SignupForm() {
               <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
               <span>Handle Reserved</span>
             </Badge>
-            <CardTitle className="text-2xl">Check your inbox</CardTitle>
+            <CardTitle as="h1" className="text-2xl">
+              Check your inbox
+            </CardTitle>
             <CardDescription className="text-sm leading-relaxed">
               We&apos;ve sent a verification link to your email address.
             </CardDescription>
@@ -303,7 +305,9 @@ export function SignupForm() {
           <UserPlus aria-hidden="true" className="h-4 w-4" />
           <span className="text-xs font-medium">Get Started Free</span>
         </div>
-        <CardTitle className="text-2xl">Create your CreatorPay account</CardTitle>
+        <CardTitle as="h1" className="text-2xl">
+          Create your CreatorPay account
+        </CardTitle>
         <CardDescription>
           Enter your name, email, and password. Your permanent Creator Handle is generated
           automatically on signup.

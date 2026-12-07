@@ -64,7 +64,9 @@ export default function ForgotPasswordPage() {
             <KeyRound aria-hidden="true" className="h-4 w-4" />
             <span className="text-xs font-medium">Account recovery</span>
           </div>
-          <CardTitle className="text-2xl">Reset your password</CardTitle>
+          <CardTitle as="h1" className="text-2xl">
+            Reset your password
+          </CardTitle>
           <CardDescription>
             Enter your account email and we will send a secure verification link.
           </CardDescription>

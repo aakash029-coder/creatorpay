@@ -41,19 +41,50 @@ export async function checkUsernameAvailability(
     };
   }
 
-  // Uses normal RLS client rather than service_role: only active public creator profiles are readable publicly.
-  const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase
-    .from("creator_profiles")
-    .select("id, user_id")
-    .eq("username", normalized)
-    .maybeSingle();
+  // Server-only check across both creator_handles and all creator_profiles (including private/retired);
+  // never exposes user IDs, emails, or private profile columns to callers.
+  const admin = createSupabaseAdminClient();
+  const { data: rpcAvailable, error: rpcErr } = await admin.rpc("is_creator_handle_available", {
+    p_handle: normalized,
+    p_exclude_user_id: excludeUserId ?? null,
+  });
 
-  if (error) {
+  if (!rpcErr && typeof rpcAvailable === "boolean") {
+    return rpcAvailable
+      ? { available: true, normalized }
+      : { available: false, normalized, reason: `@${normalized} is already taken.` };
+  }
+
+  // Forward-compatible fallback when migration 0008 has not been applied yet:
+  // still checks both creator_handles and creator_profiles case-insensitively server-side.
+  const rpcCode = (rpcErr as { code?: string } | null)?.code ?? "";
+  const rpcMsg = (rpcErr as { message?: string } | null)?.message ?? "";
+  const isMissingRpc =
+    rpcCode === "PGRST202" ||
+    rpcCode === "42883" ||
+    rpcMsg.includes("is_creator_handle_available");
+
+  if (rpcErr && !isMissingRpc) {
     throw new Error("Could not check username availability.");
   }
 
-  if (data && data.user_id !== excludeUserId) {
+  const [handlesRes, profilesRes] = await Promise.all([
+    admin.from("creator_handles").select("user_id").ilike("handle", normalized).limit(5),
+    admin.from("creator_profiles").select("user_id").ilike("username", normalized).limit(5),
+  ]);
+
+  if (handlesRes.error || profilesRes.error) {
+    throw new Error("Could not check username availability.");
+  }
+
+  const handleTaken = ((handlesRes.data as Array<{ user_id: string | null }> | null) ?? []).some(
+    (row) => !excludeUserId || row.user_id !== excludeUserId
+  );
+  const profileTaken = ((profilesRes.data as Array<{ user_id: string }> | null) ?? []).some(
+    (row) => !excludeUserId || row.user_id !== excludeUserId
+  );
+
+  if (handleTaken || profileTaken) {
     return { available: false, normalized, reason: `@${normalized} is already taken.` };
   }
 

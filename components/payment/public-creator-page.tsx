@@ -54,6 +54,7 @@ export function PublicCreatorPage({
         <div className="mx-auto max-w-xl px-4 py-20 sm:px-6">
           <EmptyState
             icon={EyeOff}
+            headingLevel="h1"
             title="Creator page not found"
             description={`No public creator page exists at /creator/${requestedUsername}.`}
             action={
@@ -291,6 +292,7 @@ function PublicCreatorPageInner({
       <div className="mx-auto max-w-xl px-4 py-20 sm:px-6">
         <EmptyState
           icon={EyeOff}
+          headingLevel="h1"
           title={matchesDemoCreator ? "Creator page is currently hidden" : "Creator page not found"}
           description={
             matchesDemoCreator

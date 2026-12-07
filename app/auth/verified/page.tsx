@@ -55,7 +55,9 @@ export default async function AuthVerifiedPage({ searchParams }: VerifiedPagePro
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-500/15 text-rose-400">
               <AlertCircle aria-hidden="true" className="h-6 w-6" />
             </div>
-            <CardTitle className="text-2xl">{failure.title}</CardTitle>
+            <CardTitle as="h1" className="text-2xl">
+              {failure.title}
+            </CardTitle>
             <CardDescription className="text-sm leading-relaxed">{failure.body}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -111,7 +113,9 @@ export default async function AuthVerifiedPage({ searchParams }: VerifiedPagePro
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/15 text-amber-400">
               <AlertCircle aria-hidden="true" className="h-6 w-6" />
             </div>
-            <CardTitle className="text-2xl">{failure.title}</CardTitle>
+            <CardTitle as="h1" className="text-2xl">
+              {failure.title}
+            </CardTitle>
             <CardDescription className="text-sm leading-relaxed">{failure.body}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -139,7 +143,9 @@ export default async function AuthVerifiedPage({ searchParams }: VerifiedPagePro
             <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
             <span>Email Confirmed</span>
           </Badge>
-          <CardTitle className="text-2xl">Your email is verified!</CardTitle>
+          <CardTitle as="h1" className="text-2xl">
+            Your email is verified!
+          </CardTitle>
           <CardDescription className="text-sm">Your CreatorPay account is ready.</CardDescription>
         </CardHeader>
 

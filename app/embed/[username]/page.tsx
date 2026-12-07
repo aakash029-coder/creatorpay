@@ -27,7 +27,9 @@ export default async function CreatorEmbedPage({ params }: EmbedPageProps) {
       <div className="flex min-h-[220px] items-center justify-center p-4">
         <Card className="w-full max-w-sm">
           <CardHeader>
-            <CardTitle className="text-base">Creator page unavailable</CardTitle>
+            <CardTitle as="h1" className="text-base">
+              Creator page unavailable
+            </CardTitle>
             <CardDescription>
               This creator handle is invalid or hidden from public view.
             </CardDescription>

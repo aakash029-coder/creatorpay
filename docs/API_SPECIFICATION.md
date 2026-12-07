@@ -35,7 +35,7 @@
 | `GET` | `/api/public/creators/[username]` | Public | `username` slug | Returns public creator profile, verified primary wallet, `payment_page` settings, active `tip_options`, active `membership_plans`, and recent confirmed public receipts (if creator enabled public history). Returns `404` if missing or `is_public = false`. |
 | `GET` | `/api/public/creators/check-username` | Public | `?username=...` | Validates slug format + reserved words + availability `{ available: boolean, reason?: string }`. Rate-limited. |
 | `GET` | `/api/dashboard/profile` | Auth | — | Returns the authenticated creator's full profile, wallets, and settings. |
-| `PATCH` | `/api/dashboard/profile` | Auth | `{ displayName, username, bio, category, avatarUrl?, coverUrl?, websiteUrl?, instagramUrl?, youtubeUrl?, xUrl?, isPublic }` | Updates creator profile owned by `auth.uid()`. Enforces unique `username`. |
+| `PATCH` | `/api/dashboard/profile` | Auth | `{ displayName, bio, category, avatarUrl?, coverUrl?, websiteUrl?, instagramUrl?, youtubeUrl?, xUrl?, isPublic }` | Updates creator profile owned by `auth.uid()`. Permanent Creator Handle (`username`) is immutable after signup. |
 
 ### 2.3 Tip & Membership Configuration
 | Method | Path | Auth | Request / Query | Response & Notes |
@@ -51,7 +51,7 @@
 |---|---|---|---|---|
 | `POST` | `/api/wallets/nonce` | Auth | `{ walletAddress }` | Validates Solana base58 public key; issues 5-minute single-use nonce and structured sign-in message. |
 | `POST` | `/api/wallets/verify` | Auth | `{ walletAddress, nonce, signature }` | Verifies Ed25519 signature, marks nonce consumed, activates verified wallet in `wallets`, and sets primary payout wallet. |
-| `DELETE` | `/api/wallets/[id]` | Auth | — | Deactivates/unlinks a wallet owned by `auth.uid()` (prevents leaving a public page active without a valid payout wallet). |
+| `DELETE` | `/api/wallets/[id]` | Auth | — | Unlinks a wallet owned by `auth.uid()` (`404` if not owned/found; rejects with `409` if unlinking the active primary payout wallet while `is_public = true`). |
 
 ### 2.5 Payments & Independent Verification
 | Method | Path | Auth | Request / Query | Response & Notes |
@@ -68,16 +68,16 @@
 | `GET` | `/api/public/memberships/status` | Public | `?creatorUsername=&supporterWallet=` | Returns active/due/cancelled manual membership state for that supporter wallet & creator (non-sensitive fields only). |
 | `POST` | `/api/public/memberships/cancel` | Public | `{ supporterMembershipId, supporterWallet, signature, nonce }` | Requires signed wallet message from `supporterWallet` to cancel future manual renewal reminders. |
 
-### 2.7 Notifications & Settings
+### 2.7 Notifications & Moderation
 | Method | Path | Auth | Request / Query | Response & Notes |
 |---|---|---|---|---|
 | `GET` | `/api/dashboard/notifications` | Auth | `?unreadOnly=false&page=1` | Lists creator's notifications + unread count. |
-| `PATCH` | `/api/dashboard/notifications/[id]` | Auth | `{ isRead: true }` | Marks notification read/unread (owned by `auth.uid()`). |
-| `PATCH` | `/api/dashboard/settings` | Auth | `{ emailNotificationsEnabled, publicHistoryDefault, themePreference }` | Updates creator `user_settings`. |
+| `PATCH` | `/api/dashboard/notifications` | Auth | — | Marks all unread notifications as read for `auth.uid()`. |
+| `PATCH` | `/api/dashboard/notifications/[id]` | Auth | `{ isRead: true }` | Marks a specific notification read/unread (owned by `auth.uid()`). |
+| `POST` | `/api/public/reports` | Public | `{ creatorUsername, reason, note? }` | Submits a PII-free confidential abuse report for moderation review. Rate-limited. |
 
 ### 2.8 Admin Tools (Week 5)
 | Method | Path | Auth | Request / Query | Response & Notes |
 |---|---|---|---|---|
-| `GET` | `/api/admin/overview` | Admin | — | Platform counts, verified USDC volume, recent verification failures, error summaries. |
-| `GET` | `/api/admin/reports` | Admin | `?status=open` | Lists abuse reports / flagged creator pages. |
-| `PATCH` | `/api/admin/creators/[id]/status` | Admin | `{ accountStatus: "active" \| "suspended", reason }` | Suspends/restores a creator page and records an entry in `admin_audit_logs`. Cannot alter payment records. |
+| `GET` | `/api/admin/overview` | Admin | — | Platform counts, verified USDC volume, recent open abuse reports, recent verification failures, and audit summaries. |
+| `PATCH` | `/api/admin/creators/[id]/status` | Admin | `{ accountStatus: "active" \| "suspended", reason }` | Suspends/restores a creator page, syncs `is_suspended`, and records an entry in `admin_audit_logs`. Cannot alter payment records. |

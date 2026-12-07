@@ -81,6 +81,7 @@ export default async function PaymentReceiptPage({ params }: ReceiptPageProps) {
     return (
       <div className="mx-auto max-w-xl px-4 py-20 sm:px-6">
         <EmptyState
+          headingLevel="h1"
           title="Receipt not found"
           description="We could not locate a payment receipt matching that identifier."
           action={

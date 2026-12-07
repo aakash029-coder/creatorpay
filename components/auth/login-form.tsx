@@ -121,7 +121,9 @@ export function LoginForm({ redirectTo = "/dashboard" }: LoginFormProps) {
           <Lock aria-hidden="true" className="h-4 w-4" />
           <span className="text-xs font-medium">Creator Account</span>
         </div>
-        <CardTitle className="text-2xl">Log in to CreatorPay</CardTitle>
+        <CardTitle as="h1" className="text-2xl">
+          Log in to CreatorPay
+        </CardTitle>
         <CardDescription>
           Sign in with your email address or permanent Creator Handle to access your dashboard.
         </CardDescription>

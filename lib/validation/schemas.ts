@@ -13,6 +13,7 @@ export const RESERVED_USERNAMES = new Set([
   "embed",
   "faq",
   "features",
+  "forgot-password",
   "health",
   "help",
   "how-it-works",
