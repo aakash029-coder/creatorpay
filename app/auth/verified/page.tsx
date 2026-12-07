@@ -4,9 +4,8 @@ import { AlertCircle, ArrowRight, CheckCircle2, ShieldCheck } from "lucide-react
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getAuthenticatedUser } from "@/lib/auth/session";
-import { ensurePermanentCreatorHandle } from "@/lib/auth/handles";
 import { getPublicEnv } from "@/lib/config/env";
-import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
   title: "Email Verification",
@@ -89,6 +88,7 @@ export default async function AuthVerifiedPage({ searchParams }: VerifiedPagePro
     const user = await getAuthenticatedUser();
     if (user?.emailConfirmedAt) {
       isVerified = true;
+      // Authenticated owner reads their own permanent handle directly via RLS (no service_role needed).
       const supabase = await createSupabaseServerClient();
       const { data: profile } = await supabase
         .from("creator_profiles")
@@ -98,13 +98,6 @@ export default async function AuthVerifiedPage({ searchParams }: VerifiedPagePro
 
       if (profile?.username) {
         verifiedHandle = String(profile.username).toLowerCase();
-      } else {
-        const admin = createSupabaseAdminClient();
-        verifiedHandle = await ensurePermanentCreatorHandle(
-          admin,
-          user.id,
-          user.email.split("@")[0] ?? "Creator"
-        ).catch(() => null);
       }
     }
   }

@@ -1,5 +1,4 @@
 import { cache } from "react";
-import { ensurePermanentCreatorHandle } from "@/lib/auth/handles";
 import { getPublicEnv } from "@/lib/config/env";
 import { createInitialDemoState } from "@/lib/demo/sample-data";
 import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/supabase/server";
@@ -42,8 +41,9 @@ export async function checkUsernameAvailability(
     };
   }
 
-  const admin = createSupabaseAdminClient();
-  const { data, error } = await admin
+  // Uses normal RLS client rather than service_role: only active public creator profiles are readable publicly.
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
     .from("creator_profiles")
     .select("id, user_id")
     .eq("username", normalized)
@@ -274,23 +274,10 @@ export async function upsertOwnCreatorProfile(
   }
 
   const supabase = await createSupabaseServerClient();
-  let existing = await getOwnCreatorProfile(userId);
+  const existing = await getOwnCreatorProfile(userId);
 
   if (!existing) {
-    const admin = createSupabaseAdminClient();
-    await ensurePermanentCreatorHandle(admin, userId, parsed.data.displayName);
-    const { data: created } = await supabase
-      .from("creator_profiles")
-      .select(
-        "id, user_id, username, display_name, bio, category, avatar_url, cover_url, website_url, instagram_url, youtube_url, x_url, is_public, created_at, updated_at"
-      )
-      .eq("user_id", userId)
-      .maybeSingle();
-    existing = created as CreatorProfileRow | null;
-  }
-
-  if (!existing) {
-    throw new Error("Could not load your creator profile.");
+    throw new Error("Creator profile not provisioned yet. Please contact support.");
   }
 
   // Permanent Creator Handle is immutable and strictly preserved on updates.

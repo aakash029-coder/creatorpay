@@ -1,6 +1,17 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { getPublicEnv, getServerEnv, isDemoMode } from "@/lib/config/env";
+import {
+  getPublicEnv,
+  getSafeSupabaseDiagnostics,
+  getServerEnv,
+  isDemoMode,
+} from "@/lib/config/env";
+
+function makeUnsignedJwt(payload: Record<string, unknown>): string {
+  const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
+  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  return `${header}.${body}.signature`;
+}
 
 describe("Environment configuration validation", () => {
   it("allows demo mode without Supabase credentials", () => {
@@ -48,5 +59,51 @@ describe("Environment configuration validation", () => {
       SOLANA_RPC_URL: "https://api.devnet.solana.com",
     });
     expect(srv.NEXT_PUBLIC_APP_MODE).toBe("production");
+  });
+
+  it("detects wrong role, publishable-in-server-slot, and mismatched project refs safely without exposing secrets", () => {
+    const anonJwt = makeUnsignedJwt({ role: "anon", ref: "projalpha" });
+    const serviceJwt = makeUnsignedJwt({ role: "service_role", ref: "projalpha" });
+    const otherProjJwt = makeUnsignedJwt({ role: "service_role", ref: "projbeta" });
+
+    const validDiag = getSafeSupabaseDiagnostics({
+      NEXT_PUBLIC_SUPABASE_URL: "https://projalpha.supabase.co",
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: "sb_publishable_demo_public_token",
+      SUPABASE_SERVICE_ROLE_KEY: serviceJwt,
+      NEXT_PUBLIC_APP_URL: "https://creatorpay-kappa.vercel.app",
+    });
+    expect(validDiag.publicKeyConfigured).toBe(true);
+    expect(validDiag.publicKeyFormat).toBe("publishable");
+    expect(validDiag.serverKeyFormat).toBe("service_role_jwt");
+    expect(validDiag.serverKeyValid).toBe(true);
+    expect(validDiag.projectRefMatchesUrl).toBe(true);
+    expect(validDiag.appUrlIsLocalhost).toBe(false);
+    expect(JSON.stringify(validDiag)).not.toContain(serviceJwt);
+
+    const wrongRole = getSafeSupabaseDiagnostics({
+      NEXT_PUBLIC_SUPABASE_URL: "https://projalpha.supabase.co",
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: "sb_publishable_demo_public_token",
+      SUPABASE_SERVICE_ROLE_KEY: anonJwt,
+      NEXT_PUBLIC_APP_URL: "http://localhost:3000",
+    });
+    expect(wrongRole.serverKeyFormat).toBe("wrong_role_jwt");
+    expect(wrongRole.serverKeyValid).toBe(false);
+    expect(wrongRole.appUrlIsLocalhost).toBe(true);
+
+    const mismatch = getSafeSupabaseDiagnostics({
+      NEXT_PUBLIC_SUPABASE_URL: "https://projalpha.supabase.co",
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: "sb_publishable_demo_public_token",
+      SUPABASE_SERVICE_ROLE_KEY: otherProjJwt,
+    });
+    expect(mismatch.projectRefMatchesUrl).toBe(false);
+    expect(mismatch.serverKeyValid).toBe(false);
+
+    const secretFmt = getSafeSupabaseDiagnostics({
+      NEXT_PUBLIC_SUPABASE_URL: "https://projalpha.supabase.co",
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: "sb_publishable_demo_public_token",
+      SUPABASE_SERVICE_ROLE_KEY: "sb_secret_super_secret_token",
+    });
+    expect(secretFmt.serverKeyFormat).toBe("secret_key");
+    expect(secretFmt.serverKeyValid).toBe(true);
   });
 });
