@@ -1,0 +1,95 @@
+<!-- Supabase Auth Template: Confirm signup -->
+<!-- Subject: Verify your email to get started with CreatorPay -->
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="supported-color-schemes" content="dark" />
+    <title>Verify your email to get started with CreatorPay</title>
+    <style>
+      @import url("https://fonts.googleapis.com/css2?family=Lato:wght@400;600;700&display=swap");
+    </style>
+  </head>
+  <body style="margin: 0; padding: 0; background-color: #060a14; color: #f1f5f9; font-family: 'Lato', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #060a14; padding: 36px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width: 520px; width: 100%; background-color: #0c1324; border: 1px solid #1e293b; border-radius: 16px; overflow: hidden;">
+            <!-- Top Accent Bar -->
+            <tr>
+              <td style="height: 4px; background: linear-gradient(90deg, #0d9488 0%, #14b8a6 50%, #2dd4bf 100%); font-size: 0; line-height: 0;">&nbsp;</td>
+            </tr>
+
+            <!-- Header Brand -->
+            <tr>
+              <td style="padding: 32px 32px 0 32px;">
+                <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                  <tr>
+                    <td style="width: 36px; height: 36px; border-radius: 10px; background-color: #14b8a6; text-align: center; vertical-align: middle; font-weight: 700; font-size: 14px; letter-spacing: -0.02em; color: #042f2e; font-family: 'Lato', Arial, sans-serif;">
+                      CP
+                    </td>
+                    <td style="padding-left: 12px; vertical-align: middle;">
+                      <span style="font-size: 18px; font-weight: 700; color: #f8fafc; letter-spacing: -0.01em;">CreatorPay</span>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+
+            <!-- Main Content -->
+            <tr>
+              <td style="padding: 28px 32px 12px 32px;">
+                <h1 style="margin: 0 0 14px 0; font-size: 26px; line-height: 1.25; font-weight: 600; color: #f8fafc; letter-spacing: -0.02em;">
+                  You're almost in.
+                </h1>
+                <p style="margin: 0 0 24px 0; font-size: 16px; line-height: 1.6; font-weight: 400; color: #cbd5e1;">
+                  Welcome to CreatorPay. Verify your email address to activate your account and get your creator page ready.
+                </p>
+
+                <!-- CTA Button -->
+                <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin: 0 0 24px 0;">
+                  <tr>
+                    <td align="center" style="border-radius: 10px; background-color: #14b8a6;">
+                      <a
+                        href="{{ .ConfirmationURL }}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style="display: inline-block; padding: 14px 28px; font-size: 15px; font-weight: 700; line-height: 1.2; color: #042f2e; text-decoration: none; border-radius: 10px; background-color: #14b8a6; font-family: 'Lato', Arial, sans-serif;"
+                      >
+                        Verify my email
+                      </a>
+                    </td>
+                  </tr>
+                </table>
+
+                <!-- Fallback Link -->
+                <div style="padding: 14px 16px; background-color: #080d1a; border: 1px solid #1e293b; border-radius: 10px; margin-bottom: 12px;">
+                  <p style="margin: 0 0 6px 0; font-size: 12px; font-weight: 600; color: #94a3b8;">
+                    Button not working? Copy and paste this secure link:
+                  </p>
+                  <p style="margin: 0; font-size: 12px; line-height: 1.5; word-break: break-all; color: #2dd4bf;">
+                    {{ .ConfirmationURL }}
+                  </p>
+                </div>
+              </td>
+            </tr>
+
+            <!-- Divider + Security Footer -->
+            <tr>
+              <td style="padding: 16px 32px 30px 32px; border-top: 1px solid #162033;">
+                <p style="margin: 0 0 8px 0; font-size: 13px; line-height: 1.55; color: #94a3b8;">
+                  If you didn't create a CreatorPay account, you can safely ignore this email.
+                </p>
+                <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #64748b;">
+                  CreatorPay &middot; Direct USDC creator payments on Solana
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
