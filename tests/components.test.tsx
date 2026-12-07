@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
@@ -8,6 +8,8 @@ import { UsdcAmount } from "@/components/shared/usdc-amount";
 import { PaymentStatusBadge } from "@/components/shared/payment-status-badge";
 import { WalletStatusBadge } from "@/components/shared/wallet-status-badge";
 import { CreatorPreviewCard } from "@/components/creator/creator-preview-card";
+import { Hero3DStage } from "@/components/hero/hero-3d-stage";
+import { FaqAccordion } from "@/components/sections/faq-accordion";
 import { LoginForm } from "@/components/auth/login-form";
 
 describe("Core UI components", () => {
@@ -35,13 +37,34 @@ describe("Core UI components", () => {
     expect(screen.getByText("7xKX...gAsU")).toBeInTheDocument();
   });
 
-  it("clearly labels CreatorPreviewCard as Demo Preview and switches tip selection", () => {
+  it("updates Direct USDC Payout Breakdown interactively", () => {
     render(<CreatorPreviewCard />);
-    expect(screen.getByText("Demo Preview")).toBeInTheDocument();
+    expect(screen.getByText("Direct USDC Payout Breakdown")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /\$25/i }));
-    fireEvent.click(screen.getByRole("button", { name: /Preview support \(\$25 USDC\)/i }));
-    expect(screen.getByRole("status")).toHaveTextContent("Preview only");
+    expect(screen.getAllByText(/\$25\.00/).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByRole("link", { name: /Create Payment Page/i })).toHaveAttribute(
+      "href",
+      "/signup"
+    );
+  });
+
+  it("renders Hero3DStage and updates preview USDC selection", () => {
+    const { container } = render(<Hero3DStage />);
+    const view = within(container);
+    expect(view.getByText("Creator Studio")).toBeInTheDocument();
+    fireEvent.click(view.getByRole("button", { name: /\$25/i }));
+    expect(view.getByRole("button", { name: /Preview Send \$25 USDC/i })).toBeInTheDocument();
+  });
+
+  it("toggles FAQ accordion answers cleanly", () => {
+    render(<FaqAccordion defaultOpenIndex={0} />);
+    const secondTrigger = screen.getByRole("button", {
+      name: /How much does CreatorPay cost\?/i,
+    });
+    expect(secondTrigger).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(secondTrigger);
+    expect(secondTrigger).toHaveAttribute("aria-expanded", "true");
   });
 
   it("validates login form errors visibly", () => {

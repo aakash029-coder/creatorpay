@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 const WEEK2_ROUTES = [
   { path: "/dashboard", heading: "Creator Overview" },
-  { path: "/dashboard/profile", heading: "Creator Profile Builder" },
+  { path: "/dashboard/profile", heading: "Creator Profile" },
   { path: "/dashboard/tips", heading: "USDC Tip Configuration" },
   { path: "/dashboard/memberships", heading: "Create Membership Tier" },
   { path: "/dashboard/sharing", heading: "Your CreatorPay Link" },
@@ -57,17 +57,17 @@ test.describe("Week 2 Frontend & Creator Dashboard Audit", () => {
     // 2. Profile builder live validation & save
     await page.goto("/dashboard/profile");
     await page.getByLabel("Display name").fill("Maya Lin Studio");
-    await page.getByRole("button", { name: "Save profile changes" }).click();
+    await page.getByRole("button", { name: "Save Profile" }).click();
     await expect(page.getByText(/Saved demo profile/)).toBeVisible();
     await page.screenshot({ path: "docs/screenshots/week2-profile-desktop.png", fullPage: false });
 
     // 3. Tip configuration validation
     await page.goto("/dashboard/tips");
     await page.getByLabel("Minimum (USDC)").fill("-5");
-    await page.getByRole("button", { name: "Save tip settings" }).click();
+    await page.getByRole("button", { name: "Save Tip Settings" }).click();
     await expect(page.getByText(/Invalid USDC amount/)).toBeVisible();
     await page.getByLabel("Minimum (USDC)").fill("1");
-    await page.getByRole("button", { name: "Save tip settings" }).click();
+    await page.getByRole("button", { name: "Save Tip Settings" }).click();
     await expect(page.getByText(/Tip settings saved/)).toBeVisible();
 
     // 4. Memberships
@@ -76,7 +76,7 @@ test.describe("Week 2 Frontend & Creator Dashboard Audit", () => {
     await page.getByLabel("Tier name").fill("Founders Circle");
     await page.getByLabel("Monthly suggested amount (USDC)").fill("15");
     await page.getByLabel("Description").fill("Behind the scenes devlogs and brushes.");
-    await page.getByRole("button", { name: "Add membership tier" }).click();
+    await page.getByRole("button", { name: "Create Membership Tier" }).click();
     await expect(page.getByText(/Created membership tier/)).toBeVisible();
 
     // 5. QR Sharing
@@ -84,13 +84,15 @@ test.describe("Week 2 Frontend & Creator Dashboard Audit", () => {
     const qrImg = page.locator("img[alt^='QR code linking to']");
     await expect(qrImg).toBeVisible();
     await expect(qrImg).toHaveAttribute("src", /^data:image\/png;base64,/);
+    await expect(page.getByRole("button", { name: "Copy Payment Link" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Download QR Code" })).toBeVisible();
     await page.screenshot({ path: "docs/screenshots/week2-sharing-desktop.png", fullPage: false });
 
     // 6. Public creator page reflects updated display name & new membership tier
     await page.goto("/creator/maya-illustrates");
     await expect(page.getByRole("heading", { name: "Maya Lin Studio" })).toBeVisible();
-    await page.getByRole("button", { name: /Connect Solana Wallet/i }).click();
-    await page.getByRole("button", { name: /Review & Approve/i }).click();
+    await page.getByRole("button", { name: "Connect Wallet" }).click();
+    await page.getByRole("button", { name: /Send \$10 USDC/i }).click();
     await expect(page.getByText(/Demo Mode only: no real transaction was sent/)).toBeVisible();
 
     // Switch to memberships tab on public page

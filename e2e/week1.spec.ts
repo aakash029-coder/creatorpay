@@ -4,7 +4,7 @@ const PUBLIC_ROUTES = [
   { path: "/", heading: "Your audience. Your money. One link." },
   { path: "/features", heading: "Everything you need for direct USDC creator support" },
   { path: "/how-it-works", heading: "Simple for creators. Explicit and safe for supporters." },
-  { path: "/pricing", heading: "Simple, honest pricing" },
+  { path: "/pricing", heading: "Simple, transparent pricing" },
   { path: "/about", heading: "Payment infrastructure built for independent creators" },
   { path: "/faq", heading: "Frequently asked questions" },
   { path: "/login", heading: "Log in to CreatorPay" },
@@ -51,19 +51,20 @@ test.describe("Week 1 Public Website Audit", () => {
     // Demo banner visible
     await expect(page.getByRole("status").first()).toContainText("Demo Mode");
 
-    // Capture desktop light screenshot
-    await page.screenshot({ path: "docs/screenshots/week1-home-desktop-light.png", fullPage: false });
-
-    // Demo Preview interaction
-    await page.getByRole("button", { name: /\$25/i }).click();
-    await page.getByRole("button", { name: /Preview support \(\$25 USDC\)/i }).click();
-    await expect(page.getByText(/Preview only: in Week 4/)).toBeVisible();
-
-    // Theme toggle to dark mode
-    await page.getByRole("button", { name: /Switch to dark mode/i }).click();
+    // Interactive 3D Hero card preview + theme toggle (defaults to dark midnight)
     await expect(page.locator("html")).toHaveClass(/dark/);
     await page.screenshot({ path: "docs/screenshots/week1-home-desktop-dark.png", fullPage: false });
+
+    await page.getByRole("button", { name: /\$25/i }).click();
+    await page.getByRole("button", { name: /Preview Send \$25 USDC/i }).click();
+    await expect(page.getByText(/Interactive preview confirmed \(\$25\.00 USDC\)/i)).toBeVisible();
+
+    // Theme toggle to light mode and back to dark mode
     await page.getByRole("button", { name: /Switch to light mode/i }).click();
+    await expect(page.locator("html")).not.toHaveClass(/dark/);
+    await page.screenshot({ path: "docs/screenshots/week1-home-desktop-light.png", fullPage: false });
+    await page.getByRole("button", { name: /Switch to dark mode/i }).click();
+    await expect(page.locator("html")).toHaveClass(/dark/);
 
     // Tablet viewport check
     await page.setViewportSize({ width: 768, height: 1024 });

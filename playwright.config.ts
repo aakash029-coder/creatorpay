@@ -1,5 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const port = process.env.PLAYWRIGHT_PORT || "3000";
+const baseURL = `http://localhost:${port}`;
+
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
@@ -8,7 +11,7 @@ export default defineConfig({
   retries: 0,
   reporter: "list",
   use: {
-    baseURL: "http://localhost:3000",
+    baseURL,
     trace: "on-first-retry",
   },
   projects: [
@@ -21,9 +24,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npm run start -- -p 3000",
-    url: "http://localhost:3000/api/health",
-    reuseExistingServer: true,
+    command: `npm run start -- -p ${port}`,
+    url: `${baseURL}/api/health`,
+    reuseExistingServer: !process.env.PLAYWRIGHT_PORT && !process.env.CI,
     timeout: 60_000,
   },
 });
