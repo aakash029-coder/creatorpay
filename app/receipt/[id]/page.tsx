@@ -161,7 +161,7 @@ export default async function PaymentReceiptPage({ params }: ReceiptPageProps) {
 
             {receipt.creatorUsername ? (
               <Link
-                href={`/creator/${receipt.creatorUsername}`}
+                href={`/@${receipt.creatorUsername}`}
                 className="inline-flex h-10 min-h-10 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground hover:bg-secondary"
               >
                 <ArrowLeft aria-hidden="true" className="h-4 w-4" />

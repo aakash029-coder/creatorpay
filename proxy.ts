@@ -3,7 +3,6 @@ import { createServerClient } from "@supabase/ssr";
 import { getPublicEnv } from "@/lib/config/env";
 
 const PROTECTED_PREFIXES = ["/dashboard", "/admin"];
-const AUTH_ROUTES = ["/login", "/signup", "/forgot-password"];
 
 export async function proxy(request: NextRequest) {
   let env;
@@ -25,7 +24,6 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Demo mode runs locally without requiring Supabase credentials
   if (env.NEXT_PUBLIC_APP_MODE === "demo") {
     return NextResponse.next();
   }
@@ -74,24 +72,19 @@ export async function proxy(request: NextRequest) {
     }
   );
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Use getClaims() for fast local JWT verification & session cookie refresh without extra Auth roundtrips on public pages.
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const hasSessionClaims = Boolean(claimsData?.claims?.sub);
 
   const pathname = request.nextUrl.pathname;
   const isProtected = PROTECTED_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
 
-  if (isProtected && !user) {
+  if (isProtected && !hasSessionClaims) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("redirect", pathname);
     return NextResponse.redirect(loginUrl);
-  }
-
-  const isAuthPage = AUTH_ROUTES.some((route) => pathname === route);
-  if (isAuthPage && user) {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 
   return response;

@@ -65,7 +65,7 @@ export function SharingTools() {
     : state.profile.displayName;
 
   const safeSlug = usernameSchema.safeParse(activeUsername).success ? activeUsername : "";
-  const paymentUrl = safeSlug ? `${baseUrl}/creator/${safeSlug}` : "";
+  const paymentUrl = safeSlug ? `${baseUrl}/@${safeSlug}` : "";
   const [qrDataUrl, setQrDataUrl] = React.useState<string>("");
   const [feedback, setFeedback] = React.useState<{
     type: "success" | "error";
@@ -211,7 +211,7 @@ export function SharingTools() {
                 <span>Share Link</span>
               </Button>
               <Link
-                href={`/creator/${safeSlug}`}
+                href={`/@${safeSlug}`}
                 className="inline-flex h-10 min-h-10 items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span>Preview Payment Page</span>
@@ -232,7 +232,7 @@ export function SharingTools() {
 
               <div className="rounded-lg border border-border bg-background p-4">
                 <a
-                  href={`/creator/${safeSlug}`}
+                  href={`/@${safeSlug}`}
                   className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground"
                 >
                   Support {activeDisplayName} with USDC

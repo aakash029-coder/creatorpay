@@ -1,8 +1,11 @@
+import { cache } from "react";
+import { ensurePermanentCreatorHandle } from "@/lib/auth/handles";
 import { getPublicEnv } from "@/lib/config/env";
 import { createInitialDemoState } from "@/lib/demo/sample-data";
 import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/supabase/server";
 import {
   DEMO_TAKEN_USERNAMES,
+  normalizeHandle,
   profileUpdateSchema,
   usernameSchema,
 } from "@/lib/validation/schemas";
@@ -64,7 +67,7 @@ export async function checkUsernameAvailability(
 export async function getPublicCreatorByUsername(
   rawUsername: string
 ): Promise<PublicCreatorPayload | null> {
-  const parsedSlug = usernameSchema.safeParse(rawUsername);
+  const parsedSlug = usernameSchema.safeParse(normalizeHandle(rawUsername));
   if (!parsedSlug.success) {
     return null;
   }
@@ -243,21 +246,23 @@ export async function getPublicCreatorByUsername(
   };
 }
 
-export async function getOwnCreatorProfile(userId: string): Promise<CreatorProfileRow | null> {
-  const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase
-    .from("creator_profiles")
-    .select(
-      "id, user_id, username, display_name, bio, category, avatar_url, cover_url, website_url, instagram_url, youtube_url, x_url, is_public, created_at, updated_at"
-    )
-    .eq("user_id", userId)
-    .maybeSingle();
+export const getOwnCreatorProfile = cache(
+  async (userId: string): Promise<CreatorProfileRow | null> => {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase
+      .from("creator_profiles")
+      .select(
+        "id, user_id, username, display_name, bio, category, avatar_url, cover_url, website_url, instagram_url, youtube_url, x_url, is_public, created_at, updated_at"
+      )
+      .eq("user_id", userId)
+      .maybeSingle();
 
-  if (error) {
-    throw new Error("Could not load creator profile.");
+    if (error) {
+      throw new Error("Could not load creator profile.");
+    }
+    return data as CreatorProfileRow | null;
   }
-  return data as CreatorProfileRow | null;
-}
+);
 
 export async function upsertOwnCreatorProfile(
   userId: string,
@@ -268,17 +273,28 @@ export async function upsertOwnCreatorProfile(
     throw new Error(parsed.error.issues[0]?.message ?? "Invalid profile input.");
   }
 
-  const availability = await checkUsernameAvailability(parsed.data.username, userId);
-  if (!availability.available) {
-    throw new Error(availability.reason ?? "Username is unavailable.");
+  const supabase = await createSupabaseServerClient();
+  let existing = await getOwnCreatorProfile(userId);
+
+  if (!existing) {
+    const admin = createSupabaseAdminClient();
+    await ensurePermanentCreatorHandle(admin, userId, parsed.data.displayName);
+    const { data: created } = await supabase
+      .from("creator_profiles")
+      .select(
+        "id, user_id, username, display_name, bio, category, avatar_url, cover_url, website_url, instagram_url, youtube_url, x_url, is_public, created_at, updated_at"
+      )
+      .eq("user_id", userId)
+      .maybeSingle();
+    existing = created as CreatorProfileRow | null;
   }
 
-  const supabase = await createSupabaseServerClient();
-  const existing = await getOwnCreatorProfile(userId);
+  if (!existing) {
+    throw new Error("Could not load your creator profile.");
+  }
 
-  const rowValues = {
-    user_id: userId,
-    username: parsed.data.username,
+  // Permanent Creator Handle is immutable and strictly preserved on updates.
+  const updateValues = {
     display_name: parsed.data.displayName,
     bio: parsed.data.bio,
     category: parsed.data.category,
@@ -291,37 +307,16 @@ export async function upsertOwnCreatorProfile(
     is_public: parsed.data.isPublic,
   };
 
-  if (existing) {
-    const { data, error } = await supabase
-      .from("creator_profiles")
-      .update(rowValues)
-      .eq("id", existing.id)
-      .eq("user_id", userId)
-      .select()
-      .single();
-
-    if (error || !data) {
-      throw new Error("Failed to update creator profile.");
-    }
-    return data as CreatorProfileRow;
-  }
-
   const { data, error } = await supabase
     .from("creator_profiles")
-    .insert(rowValues)
+    .update(updateValues)
+    .eq("id", existing.id)
+    .eq("user_id", userId)
     .select()
     .single();
 
   if (error || !data) {
-    throw new Error("Failed to create creator profile.");
+    throw new Error("Failed to update creator profile.");
   }
-
-  // Provision default payment_pages row for new creator
-  await supabase
-    .from("payment_pages")
-    .insert({ creator_id: (data as CreatorProfileRow).id })
-    .select()
-    .maybeSingle();
-
   return data as CreatorProfileRow;
 }

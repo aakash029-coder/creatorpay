@@ -66,15 +66,15 @@ export function DashboardShell({
             {mode === "demo"
               ? "Local preview mode using sample creator data."
               : publicHandle
-                ? `Managing public page /creator/${publicHandle}`
-                : "Set up your creator profile and link a Solana wallet to publish your page."}
+                ? `Managing public page /@${publicHandle}`
+                : "Your permanent Creator Handle is being provisioned."}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {publicHandle ? (
             <Link
-              href={`/creator/${publicHandle}`}
+              href={`/@${publicHandle}`}
               className="inline-flex h-10 min-h-10 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span>View Public Page</span>

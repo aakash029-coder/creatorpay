@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AlertCircle, CheckCircle2, Globe, ShieldCheck, Upload } from "lucide-react";
+import { AlertCircle, CheckCircle2, Globe, Lock, ShieldCheck, Upload } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,11 +12,7 @@ import { StatCardSkeleton } from "@/components/shared/loading-skeletons";
 import { useDemoStore } from "@/lib/demo/demo-store";
 import { getPublicEnv } from "@/lib/config/env";
 import { WalletConnector } from "@/components/wallet/wallet-connector";
-import {
-  DEMO_TAKEN_USERNAMES,
-  profileUpdateSchema,
-  usernameSchema,
-} from "@/lib/validation/schemas";
+import { profileUpdateSchema } from "@/lib/validation/schemas";
 import { shortenAddress } from "@/lib/money/usdc";
 
 const MAX_IMAGE_BYTES = 1_024_000;
@@ -102,11 +98,11 @@ export function ProfileBuilder() {
 
   if (isProd && prodLoading) {
     return (
-      <div className="grid gap-6 xl:grid-cols-12">
-        <div className="xl:col-span-7">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <div className="min-w-0">
           <StatCardSkeleton />
         </div>
-        <div className="xl:col-span-5">
+        <div className="min-w-0">
           <StatCardSkeleton />
         </div>
       </div>
@@ -151,78 +147,7 @@ function ProfileBuilderInner({
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(initialLoadError);
   const [savedMessage, setSavedMessage] = React.useState<string | null>(null);
-  const [prodUsernameCheck, setProdUsernameCheck] = React.useState<{
-    username: string;
-    available: boolean;
-    message: string;
-  } | null>(null);
-
-  React.useEffect(() => {
-    if (!isProd) return;
-    const parsed = usernameSchema.safeParse(form.username);
-    if (!parsed.success || parsed.data === savedUsername) {
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      fetch(`/api/public/creators/check-username?username=${encodeURIComponent(parsed.data)}`)
-        .then((res) => res.json())
-        .then((json) => {
-          if (json.ok && json.data) {
-            setProdUsernameCheck({
-              username: parsed.data,
-              available: Boolean(json.data.available),
-              message: json.data.available
-                ? `@${parsed.data} is available.`
-                : (json.data.reason ?? `@${parsed.data} is already taken.`),
-            });
-          }
-        })
-        .catch(() => {
-          // Allow submit-time check if debounced availability check fails transiently
-        });
-    }, 300);
-    return () => window.clearTimeout(timer);
-  }, [form.username, savedUsername, isProd]);
-
-  const usernameStatus = React.useMemo(() => {
-    if (!form.username && isProd) {
-      return {
-        available: false,
-        message: "Choose a unique username for /creator/your-handle.",
-      };
-    }
-    const parsed = usernameSchema.safeParse(form.username);
-    if (!parsed.success) {
-      return {
-        available: false,
-        message: parsed.error.issues[0]?.message ?? "Invalid username.",
-      };
-    }
-    if (isProd) {
-      if (parsed.data === savedUsername) {
-        return {
-          available: true,
-          message: `@${parsed.data} is your current username.`,
-        };
-      }
-      if (prodUsernameCheck?.username === parsed.data) {
-        return {
-          available: prodUsernameCheck.available,
-          message: prodUsernameCheck.message,
-        };
-      }
-    }
-    if (!isProd && DEMO_TAKEN_USERNAMES.has(parsed.data) && parsed.data !== savedUsername) {
-      return {
-        available: false,
-        message: `@${parsed.data} is already taken in local preview.`,
-      };
-    }
-    return {
-      available: true,
-      message: `@${parsed.data} is available.`,
-    };
-  }, [form.username, savedUsername, isProd, prodUsernameCheck]);
+  const permanentHandle = savedUsername || form.username;
 
   function handleAvatarUpload(e: React.ChangeEvent<HTMLInputElement>) {
     setError(null);
@@ -252,14 +177,8 @@ function ProfileBuilderInner({
     setError(null);
     setSavedMessage(null);
 
-    if (!usernameStatus.available) {
-      setError(usernameStatus.message);
-      return;
-    }
-
     const parsed = profileUpdateSchema.safeParse({
       displayName: form.displayName,
-      username: form.username,
       bio: form.bio,
       category: form.category || "Creator",
       avatarUrl: form.avatarUrl,
@@ -287,14 +206,16 @@ function ProfileBuilderInner({
         });
         const json = (await res.json()) as {
           ok: boolean;
+          data?: { profile?: { username?: string } };
           error?: { message: string };
         };
         if (!res.ok || !json.ok) {
           setError(json.error?.message ?? "Could not save profile.");
           return;
         }
-        onProdSaved(parsed.data.username);
-        setSavedMessage(`Profile saved for /creator/${parsed.data.username}.`);
+        const activeHandle = json.data?.profile?.username ?? permanentHandle;
+        onProdSaved(activeHandle);
+        setSavedMessage(`Profile saved for /@${activeHandle}.`);
       } catch {
         setError("Network error while saving profile.");
       } finally {
@@ -306,7 +227,7 @@ function ProfileBuilderInner({
     updateProfile({
       ...demoMeta,
       displayName: parsed.data.displayName,
-      username: parsed.data.username,
+      username: permanentHandle,
       bio: parsed.data.bio,
       category: parsed.data.category,
       avatarUrl: parsed.data.avatarUrl,
@@ -319,7 +240,7 @@ function ProfileBuilderInner({
       isPublic: parsed.data.isPublic,
     });
     setSavedMessage(
-      `Saved demo profile for @${parsed.data.username}. Changes are visible on /creator/${parsed.data.username}.`
+      `Saved demo profile for @${permanentHandle}. Changes are visible on /@${permanentHandle}.`
     );
   }
 
@@ -350,25 +271,25 @@ function ProfileBuilderInner({
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="profile-username">Unique username</Label>
-                <Input
-                  id="profile-username"
-                  placeholder="your-name"
-                  value={form.username}
-                  onChange={(e) =>
-                    setForm((p) => ({ ...p, username: e.target.value.toLowerCase() }))
-                  }
-                  maxLength={30}
-                  required
-                />
-                <p
-                  className={`text-xs ${
-                    usernameStatus.available
-                      ? "text-emerald-600 dark:text-emerald-400"
-                      : "text-rose-600 dark:text-rose-400"
-                  }`}
+                <Label htmlFor="profile-permanent-handle">Permanent Creator Handle</Label>
+                <div
+                  id="profile-permanent-handle"
+                  className="flex h-11 items-center justify-between gap-2 rounded-lg border border-border bg-secondary/40 px-3 text-sm"
                 >
-                  {usernameStatus.message}
+                  <span className="truncate font-medium text-foreground">
+                    {permanentHandle ? `@${permanentHandle}` : "Assigned at signup"}
+                  </span>
+                  <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-muted-foreground">
+                    <Lock aria-hidden="true" className="h-3 w-3" />
+                    Locked
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Permanent URL:{" "}
+                  <span className="font-medium text-primary">
+                    creatorpay.app/@{permanentHandle || "handle"}
+                  </span>{" "}
+                  &middot; Cannot be changed.
                 </p>
               </div>
             </div>
@@ -567,7 +488,7 @@ function ProfileBuilderInner({
 
             <div>
               <CardTitle>{form.displayName || "Your Display Name"}</CardTitle>
-              <CardDescription>@{form.username || "your-handle"}</CardDescription>
+              <CardDescription>@{permanentHandle || "your-handle"}</CardDescription>
             </div>
 
             <p className="text-sm leading-relaxed text-muted-foreground">

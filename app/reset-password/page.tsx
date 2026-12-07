@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { AlertCircle, CheckCircle2, Lock } from "lucide-react";
+import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, Lock } from "lucide-react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,10 +10,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { getPublicEnv } from "@/lib/config/env";
+import { passwordStrengthSchema } from "@/lib/validation/schemas";
 
 const resetSchema = z
   .object({
-    password: z.string().min(8, "Password must be at least 8 characters."),
+    password: passwordStrengthSchema,
     confirmPassword: z.string(),
   })
   .refine((d) => d.password === d.confirmPassword, {
@@ -24,12 +25,16 @@ const resetSchema = z
 export default function ResetPasswordPage() {
   const [password, setPassword] = React.useState("");
   const [confirmPassword, setConfirmPassword] = React.useState("");
+  const [showPassword, setShowPassword] = React.useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [status, setStatus] = React.useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (loading) return;
+
     setError(null);
     setStatus(null);
 
@@ -52,53 +57,93 @@ export default function ResetPasswordPage() {
         password: parsed.data.password,
       });
       if (updateErr) {
-        setError(updateErr.message);
+        setError(
+          updateErr.message.toLowerCase().includes("session")
+            ? "Your password reset link has expired. Request a new reset link."
+            : updateErr.message
+        );
         return;
       }
-      setStatus("Password updated. You can now return to your dashboard.");
+      setStatus("Password updated successfully. You can now sign in or open your dashboard.");
     } catch {
-      setError("Could not update password.");
+      setError("Could not update password right now. Please try again.");
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div className="mx-auto flex min-h-[70vh] max-w-6xl items-center justify-center px-4 py-12 sm:px-6">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <div className="mb-1 flex items-center gap-2 text-primary">
+    <div className="mx-auto flex min-h-[70vh] w-full max-w-6xl items-center justify-center px-[clamp(1rem,3vw,1.5rem)] py-12">
+      <Card className="glass-surface w-full max-w-md border-border/80">
+        <CardHeader className="space-y-2">
+          <div className="flex items-center gap-2 text-primary">
             <Lock aria-hidden="true" className="h-4 w-4" />
             <span className="text-xs font-medium">Set new password</span>
           </div>
           <CardTitle className="text-2xl">Choose a new password</CardTitle>
-          <CardDescription>Use at least 8 characters for your CreatorPay account.</CardDescription>
+          <CardDescription>
+            Use at least 8 characters including a letter and a number for your CreatorPay account.
+          </CardDescription>
         </CardHeader>
 
         <CardContent>
           <form onSubmit={handleSubmit} noValidate className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="new-password">New password</Label>
-              <Input
-                id="new-password"
-                type="password"
-                autoComplete="new-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
+              <div className="relative">
+                <Input
+                  id="new-password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  placeholder="At least 8 characters with a letter & number"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  disabled={loading}
+                  className="pr-10"
+                  required
+                />
+                <button
+                  type="button"
+                  aria-label={showPassword ? "Hide new password" : "Show new password"}
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {showPassword ? (
+                    <EyeOff aria-hidden="true" className="h-4 w-4" />
+                  ) : (
+                    <Eye aria-hidden="true" className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
             </div>
 
             <div className="space-y-2">
               <Label htmlFor="confirm-new-password">Confirm new password</Label>
-              <Input
-                id="confirm-new-password"
-                type="password"
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                required
-              />
+              <div className="relative">
+                <Input
+                  id="confirm-new-password"
+                  type={showConfirmPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  placeholder="Repeat your new password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  disabled={loading}
+                  className="pr-10"
+                  required
+                />
+                <button
+                  type="button"
+                  aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                  onClick={() => setShowConfirmPassword((prev) => !prev)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {showConfirmPassword ? (
+                    <EyeOff aria-hidden="true" className="h-4 w-4" />
+                  ) : (
+                    <Eye aria-hidden="true" className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
             </div>
 
             {error ? (
@@ -122,13 +167,20 @@ export default function ResetPasswordPage() {
             ) : null}
 
             <Button type="submit" className="w-full" size="lg" disabled={loading}>
-              {loading ? "Updating..." : "Update password"}
+              {loading ? (
+                <>
+                  <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+                  <span>Updating password...</span>
+                </>
+              ) : (
+                <span>Update Password</span>
+              )}
             </Button>
           </form>
 
           <p className="mt-5 text-center text-sm text-muted-foreground">
             <Link href="/dashboard" className="font-medium text-primary underline-offset-4 hover:underline">
-              Go to dashboard
+              Go to Dashboard
             </Link>
           </p>
         </CardContent>

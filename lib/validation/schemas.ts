@@ -19,6 +19,8 @@ export const RESERVED_USERNAMES = new Set([
   "login",
   "pricing",
   "privacy",
+  "receipt",
+  "reset-password",
   "settings",
   "signup",
   "support",
@@ -84,17 +86,59 @@ export const solanaAddressSchema = z
   .trim()
   .regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/, "Enter a valid Solana wallet address.");
 
+export function normalizeHandle(raw: string): string {
+  return raw.trim().replace(/^@+/, "").toLowerCase();
+}
+
+export function isEmailLike(raw: string): boolean {
+  const trimmed = raw.trim();
+  const atIdx = trimmed.indexOf("@");
+  return atIdx > 0 && trimmed.slice(atIdx + 1).includes(".");
+}
+
+export const creatorHandleSchema = z
+  .string()
+  .trim()
+  .transform((val) => normalizeHandle(val))
+  .pipe(usernameSchema);
+
+export const passwordStrengthSchema = z
+  .string()
+  .min(8, "Password must be at least 8 characters.")
+  .max(128, "Password must be 128 characters or fewer.")
+  .refine((val) => /[a-zA-Z]/.test(val) && /\d/.test(val), {
+    message: "Password must include at least one letter and one number.",
+  });
+
 export const loginSchema = z.object({
-  email: z.string().trim().email("Enter a valid email address."),
-  password: z.string().min(8, "Password must be at least 8 characters."),
+  identifier: z
+    .string()
+    .trim()
+    .min(3, "Enter your email address or Creator Handle.")
+    .max(254, "Identifier is too long.")
+    .refine(
+      (val) => {
+        if (isEmailLike(val)) {
+          return z.string().email().safeParse(val).success;
+        }
+        return creatorHandleSchema.safeParse(val).success;
+      },
+      {
+        message: "Enter a valid email address or permanent Creator Handle (e.g. @rahul48291).",
+      }
+    ),
+  password: z.string().min(8, "Password must be at least 8 characters.").max(128),
 });
 
 export const signupSchema = z
   .object({
-    displayName: z.string().trim().min(2, "Display name must be at least 2 characters.").max(80),
-    username: usernameSchema,
-    email: z.string().trim().email("Enter a valid email address."),
-    password: z.string().min(8, "Password must be at least 8 characters."),
+    fullName: z
+      .string()
+      .trim()
+      .min(2, "Full name must be at least 2 characters.")
+      .max(80, "Full name must be 80 characters or fewer."),
+    email: z.string().trim().toLowerCase().email("Enter a valid email address."),
+    password: passwordStrengthSchema,
     confirmPassword: z.string(),
   })
   .refine((data) => data.password === data.confirmPassword, {
@@ -117,7 +161,7 @@ export const profileUpdateSchema = z.object({
     .trim()
     .min(2, "Display name must be at least 2 characters.")
     .max(80, "Display name must be 80 characters or fewer."),
-  username: usernameSchema,
+  username: usernameSchema.optional(),
   bio: z.string().trim().max(500, "Biography must be 500 characters or fewer."),
   category: z.string().trim().max(60).optional().default("Creator"),
   avatarUrl: optionalImageSourceSchema,
