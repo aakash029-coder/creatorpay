@@ -8,29 +8,123 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { StatCardSkeleton } from "@/components/shared/loading-skeletons";
 import { useDemoStore } from "@/lib/demo/demo-store";
 import { getPublicEnv } from "@/lib/config/env";
 import { WalletConnector } from "@/components/wallet/wallet-connector";
 import {
-  CREATOR_CATEGORIES,
   DEMO_TAKEN_USERNAMES,
   profileUpdateSchema,
   usernameSchema,
 } from "@/lib/validation/schemas";
 import { shortenAddress } from "@/lib/money/usdc";
 
-const MAX_IMAGE_BYTES = 1_024_000; // 1 MB local demo upload guard
+const MAX_IMAGE_BYTES = 1_024_000;
+
+interface ProfileFormState {
+  displayName: string;
+  username: string;
+  bio: string;
+  category: string;
+  avatarUrl: string;
+  coverUrl: string;
+  websiteUrl: string;
+  xUrl: string;
+  youtubeUrl: string;
+  instagramUrl: string;
+  walletAddress: string;
+  isPublic: boolean;
+}
+
+const EMPTY_PROD_PROFILE: ProfileFormState = {
+  displayName: "",
+  username: "",
+  bio: "",
+  category: "Creator",
+  avatarUrl: "",
+  coverUrl: "",
+  websiteUrl: "",
+  xUrl: "",
+  youtubeUrl: "",
+  instagramUrl: "",
+  walletAddress: "",
+  isPublic: true,
+};
 
 export function ProfileBuilder() {
   const { state, hydrated, revision, updateProfile } = useDemoStore();
   const isProd = getPublicEnv().NEXT_PUBLIC_APP_MODE === "production";
+  const [prodLoading, setProdLoading] = React.useState(isProd);
+  const [prodProfile, setProdProfile] = React.useState<ProfileFormState>(EMPTY_PROD_PROFILE);
+  const [savedProdUsername, setSavedProdUsername] = React.useState("");
+  const [prodLoadError, setProdLoadError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!isProd) return;
+    let active = true;
+    fetch("/api/dashboard/profile")
+      .then((res) => res.json())
+      .then((json) => {
+        if (!active) return;
+        const row = json.data?.profile;
+        const walletAddress = (json.data?.walletAddress as string | null) ?? "";
+        if (row) {
+          setProdProfile({
+            displayName: row.display_name ?? "",
+            username: row.username ?? "",
+            bio: row.bio ?? "",
+            category: row.category ?? "Creator",
+            avatarUrl: row.avatar_url ?? "",
+            coverUrl: row.cover_url ?? "",
+            websiteUrl: row.website_url ?? "",
+            xUrl: row.x_url ?? "",
+            youtubeUrl: row.youtube_url ?? "",
+            instagramUrl: row.instagram_url ?? "",
+            walletAddress,
+            isPublic: row.is_public ?? true,
+          });
+          setSavedProdUsername(row.username ?? "");
+        } else {
+          setProdProfile({ ...EMPTY_PROD_PROFILE, walletAddress });
+          setSavedProdUsername("");
+        }
+        setProdLoading(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setProdLoadError("Could not load your profile right now.");
+        setProdLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isProd]);
+
+  if (isProd && prodLoading) {
+    return (
+      <div className="grid gap-6 xl:grid-cols-12">
+        <div className="xl:col-span-7">
+          <StatCardSkeleton />
+        </div>
+        <div className="xl:col-span-5">
+          <StatCardSkeleton />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <ProfileBuilderInner
-      key={`${hydrated}-${revision}-${isProd ? "prod" : "demo"}`}
-      initialProfile={state.profile}
-      savedUsername={state.profile.username}
+      key={`${hydrated}-${revision}-${isProd ? `prod-${savedProdUsername}` : "demo"}`}
+      initialProfile={isProd ? prodProfile : state.profile}
+      demoMeta={{
+        walletState: state.profile.walletState,
+        networkLabel: state.profile.networkLabel,
+      }}
+      savedUsername={isProd ? savedProdUsername : state.profile.username}
+      initialLoadError={prodLoadError}
       isProd={isProd}
+      onProdSaved={(saved) => setSavedProdUsername(saved)}
       updateProfile={updateProfile}
     />
   );
@@ -38,21 +132,65 @@ export function ProfileBuilder() {
 
 function ProfileBuilderInner({
   initialProfile,
+  demoMeta,
   savedUsername,
+  initialLoadError,
   isProd,
+  onProdSaved,
   updateProfile,
 }: {
-  initialProfile: ReturnType<typeof useDemoStore>["state"]["profile"];
+  initialProfile: ProfileFormState;
+  demoMeta: { walletState: ReturnType<typeof useDemoStore>["state"]["profile"]["walletState"]; networkLabel: string };
   savedUsername: string;
+  initialLoadError: string | null;
   isProd: boolean;
+  onProdSaved: (username: string) => void;
   updateProfile: ReturnType<typeof useDemoStore>["updateProfile"];
 }) {
-  const [form, setForm] = React.useState(initialProfile);
+  const [form, setForm] = React.useState<ProfileFormState>(initialProfile);
   const [saving, setSaving] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<string | null>(initialLoadError);
   const [savedMessage, setSavedMessage] = React.useState<string | null>(null);
+  const [prodUsernameCheck, setProdUsernameCheck] = React.useState<{
+    username: string;
+    available: boolean;
+    message: string;
+  } | null>(null);
+
+  React.useEffect(() => {
+    if (!isProd) return;
+    const parsed = usernameSchema.safeParse(form.username);
+    if (!parsed.success || parsed.data === savedUsername) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      fetch(`/api/public/creators/check-username?username=${encodeURIComponent(parsed.data)}`)
+        .then((res) => res.json())
+        .then((json) => {
+          if (json.ok && json.data) {
+            setProdUsernameCheck({
+              username: parsed.data,
+              available: Boolean(json.data.available),
+              message: json.data.available
+                ? `@${parsed.data} is available.`
+                : (json.data.reason ?? `@${parsed.data} is already taken.`),
+            });
+          }
+        })
+        .catch(() => {
+          // Allow submit-time check if debounced availability check fails transiently
+        });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [form.username, savedUsername, isProd]);
 
   const usernameStatus = React.useMemo(() => {
+    if (!form.username && isProd) {
+      return {
+        available: false,
+        message: "Choose a unique username for /creator/your-handle.",
+      };
+    }
     const parsed = usernameSchema.safeParse(form.username);
     if (!parsed.success) {
       return {
@@ -60,22 +198,33 @@ function ProfileBuilderInner({
         message: parsed.error.issues[0]?.message ?? "Invalid username.",
       };
     }
-    if (DEMO_TAKEN_USERNAMES.has(parsed.data) && parsed.data !== savedUsername) {
+    if (isProd) {
+      if (parsed.data === savedUsername) {
+        return {
+          available: true,
+          message: `@${parsed.data} is your current username.`,
+        };
+      }
+      if (prodUsernameCheck?.username === parsed.data) {
+        return {
+          available: prodUsernameCheck.available,
+          message: prodUsernameCheck.message,
+        };
+      }
+    }
+    if (!isProd && DEMO_TAKEN_USERNAMES.has(parsed.data) && parsed.data !== savedUsername) {
       return {
         available: false,
-        message: `@${parsed.data} is already taken in demo directory.`,
+        message: `@${parsed.data} is already taken in local preview.`,
       };
     }
     return {
       available: true,
       message: `@${parsed.data} is available.`,
     };
-  }, [form.username, savedUsername]);
+  }, [form.username, savedUsername, isProd, prodUsernameCheck]);
 
-  function handleImageUpload(
-    field: "avatarUrl" | "coverUrl",
-    e: React.ChangeEvent<HTMLInputElement>
-  ) {
+  function handleAvatarUpload(e: React.ChangeEvent<HTMLInputElement>) {
     setError(null);
     const file = e.target.files?.[0];
     if (!file) return;
@@ -92,7 +241,7 @@ function ProfileBuilderInner({
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") {
-        setForm((prev) => ({ ...prev, [field]: reader.result as string }));
+        setForm((prev) => ({ ...prev, avatarUrl: reader.result as string }));
       }
     };
     reader.readAsDataURL(file);
@@ -103,7 +252,7 @@ function ProfileBuilderInner({
     setError(null);
     setSavedMessage(null);
 
-    if (!isProd && !usernameStatus.available) {
+    if (!usernameStatus.available) {
       setError(usernameStatus.message);
       return;
     }
@@ -112,7 +261,7 @@ function ProfileBuilderInner({
       displayName: form.displayName,
       username: form.username,
       bio: form.bio,
-      category: form.category,
+      category: form.category || "Creator",
       avatarUrl: form.avatarUrl,
       coverUrl: form.coverUrl,
       websiteUrl: form.websiteUrl,
@@ -144,7 +293,8 @@ function ProfileBuilderInner({
           setError(json.error?.message ?? "Could not save profile.");
           return;
         }
-        setSavedMessage(`Profile saved for @${parsed.data.username}.`);
+        onProdSaved(parsed.data.username);
+        setSavedMessage(`Profile saved for /creator/${parsed.data.username}.`);
       } catch {
         setError("Network error while saving profile.");
       } finally {
@@ -154,22 +304,33 @@ function ProfileBuilderInner({
     }
 
     updateProfile({
-      ...form,
-      ...parsed.data,
+      ...demoMeta,
+      displayName: parsed.data.displayName,
+      username: parsed.data.username,
+      bio: parsed.data.bio,
+      category: parsed.data.category,
+      avatarUrl: parsed.data.avatarUrl,
+      coverUrl: parsed.data.coverUrl,
+      websiteUrl: parsed.data.websiteUrl,
+      instagramUrl: parsed.data.instagramUrl,
+      youtubeUrl: parsed.data.youtubeUrl,
+      xUrl: parsed.data.xUrl,
+      walletAddress: parsed.data.walletAddress,
+      isPublic: parsed.data.isPublic,
     });
     setSavedMessage(
-      `Saved demo profile for @${parsed.data.username}. Changes are immediately visible on /creator/${parsed.data.username}.`
+      `Saved demo profile for @${parsed.data.username}. Changes are visible on /creator/${parsed.data.username}.`
     );
   }
 
   return (
-    <div className="grid gap-6 xl:grid-cols-12">
-      <Card className="xl:col-span-7">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+      <Card className="min-w-0">
         <CardHeader>
-          <CardTitle>Creator Profile Builder</CardTitle>
+          <CardTitle>Creator Profile</CardTitle>
           <CardDescription>
-            Customize your public CreatorPay identity. Private account emails are never shown on
-            public pages.
+            Set up only what supporters need to pay you: your name, page link, short bio, and
+            verified Solana wallet.
           </CardDescription>
         </CardHeader>
 
@@ -180,6 +341,7 @@ function ProfileBuilderInner({
                 <Label htmlFor="profile-display-name">Display name</Label>
                 <Input
                   id="profile-display-name"
+                  placeholder="Your name or studio"
                   value={form.displayName}
                   onChange={(e) => setForm((p) => ({ ...p, displayName: e.target.value }))}
                   maxLength={80}
@@ -191,6 +353,7 @@ function ProfileBuilderInner({
                 <Label htmlFor="profile-username">Unique username</Label>
                 <Input
                   id="profile-username"
+                  placeholder="your-name"
                   value={form.username}
                   onChange={(e) =>
                     setForm((p) => ({ ...p, username: e.target.value.toLowerCase() }))
@@ -211,25 +374,9 @@ function ProfileBuilderInner({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="profile-category">Creator category</Label>
-              <select
-                id="profile-category"
-                value={form.category}
-                onChange={(e) => setForm((p) => ({ ...p, category: e.target.value }))}
-                className="flex h-10 min-h-10 w-full rounded-lg border border-input bg-card px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {CREATOR_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <Label htmlFor="profile-bio">Short biography</Label>
-                <span className="font-mono text-xs text-muted-foreground">
+                <Label htmlFor="profile-bio">Short bio</Label>
+                <span className="text-xs tabular-nums text-muted-foreground">
                   {form.bio.length}/500
                 </span>
               </div>
@@ -238,105 +385,43 @@ function ProfileBuilderInner({
                 value={form.bio}
                 onChange={(e) => setForm((p) => ({ ...p, bio: e.target.value }))}
                 maxLength={500}
-                placeholder="Tell supporters what you create..."
+                rows={3}
+                placeholder="Tell supporters briefly what you make or share..."
               />
-            </div>
-
-            {/* Image Upload Interface */}
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="profile-avatar-upload">Profile image (PNG/JPEG/WebP)</Label>
-                <label
-                  htmlFor="profile-avatar-upload"
-                  className="flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-secondary/40 px-3 py-2 text-xs font-medium text-foreground hover:bg-secondary"
-                >
-                  <Upload aria-hidden="true" className="h-3.5 w-3.5" />
-                  <span>Upload avatar</span>
-                </label>
-                <input
-                  id="profile-avatar-upload"
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  onChange={(e) => handleImageUpload("avatarUrl", e)}
-                  className="sr-only"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="profile-cover-upload">Cover banner (PNG/JPEG/WebP)</Label>
-                <label
-                  htmlFor="profile-cover-upload"
-                  className="flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-secondary/40 px-3 py-2 text-xs font-medium text-foreground hover:bg-secondary"
-                >
-                  <Upload aria-hidden="true" className="h-3.5 w-3.5" />
-                  <span>Upload cover</span>
-                </label>
-                <input
-                  id="profile-cover-upload"
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  onChange={(e) => handleImageUpload("coverUrl", e)}
-                  className="sr-only"
-                />
-              </div>
-            </div>
-
-            {/* Social Links */}
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="profile-website">Website URL</Label>
-                <Input
-                  id="profile-website"
-                  type="url"
-                  placeholder="https://yoursite.com"
-                  value={form.websiteUrl}
-                  onChange={(e) => setForm((p) => ({ ...p, websiteUrl: e.target.value }))}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="profile-x">X (Twitter) URL</Label>
-                <Input
-                  id="profile-x"
-                  type="url"
-                  placeholder="https://x.com/handle"
-                  value={form.xUrl}
-                  onChange={(e) => setForm((p) => ({ ...p, xUrl: e.target.value }))}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="profile-youtube">YouTube URL</Label>
-                <Input
-                  id="profile-youtube"
-                  type="url"
-                  placeholder="https://youtube.com/@channel"
-                  value={form.youtubeUrl}
-                  onChange={(e) => setForm((p) => ({ ...p, youtubeUrl: e.target.value }))}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="profile-instagram">Instagram URL</Label>
-                <Input
-                  id="profile-instagram"
-                  type="url"
-                  placeholder="https://instagram.com/handle"
-                  value={form.instagramUrl}
-                  onChange={(e) => setForm((p) => ({ ...p, instagramUrl: e.target.value }))}
-                />
-              </div>
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="profile-wallet">Public Solana wallet address</Label>
-              <Input
-                id="profile-wallet"
-                className="font-mono text-xs"
-                value={form.walletAddress}
-                onChange={(e) => setForm((p) => ({ ...p, walletAddress: e.target.value }))}
-                required
+              <Label htmlFor="profile-avatar-upload">Profile picture (optional, PNG/JPEG/WebP)</Label>
+              <div className="flex flex-wrap items-center gap-3">
+                <label
+                  htmlFor="profile-avatar-upload"
+                  className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-border bg-secondary/40 px-4 py-2 text-xs font-medium text-foreground transition-colors hover:bg-secondary"
+                >
+                  <Upload aria-hidden="true" className="h-3.5 w-3.5" />
+                  <span>{form.avatarUrl ? "Change Picture" : "Upload Picture"}</span>
+                </label>
+                {form.avatarUrl ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setForm((p) => ({ ...p, avatarUrl: "" }))}
+                  >
+                    Remove
+                  </Button>
+                ) : null}
+              </div>
+              <input
+                id="profile-avatar-upload"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={handleAvatarUpload}
+                className="sr-only"
               />
+            </div>
+
+            <div className="space-y-2">
+              <Label>Connected Solana wallet</Label>
               <WalletConnector
                 showVerifyOwnership
                 mode={isProd ? "production" : "demo"}
@@ -345,15 +430,68 @@ function ProfileBuilderInner({
                   setSavedMessage(`Verified and linked wallet ${shortenAddress(addr, 6)}.`);
                 }}
               />
+              {!isProd ? (
+                <div className="pt-1">
+                  <Label htmlFor="profile-wallet" className="text-xs text-muted-foreground">
+                    Preview payout address
+                  </Label>
+                  <Input
+                    id="profile-wallet"
+                    className="mt-1 font-mono text-xs"
+                    value={form.walletAddress}
+                    onChange={(e) => setForm((p) => ({ ...p, walletAddress: e.target.value }))}
+                  />
+                </div>
+              ) : null}
             </div>
+
+            <details className="rounded-lg border border-border bg-background p-3.5">
+              <summary className="cursor-pointer text-sm font-medium text-foreground">
+                Optional website &amp; social links
+              </summary>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="profile-website">Website URL</Label>
+                  <Input
+                    id="profile-website"
+                    type="url"
+                    placeholder="https://yoursite.com"
+                    value={form.websiteUrl}
+                    onChange={(e) => setForm((p) => ({ ...p, websiteUrl: e.target.value }))}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="profile-x">X URL</Label>
+                  <Input
+                    id="profile-x"
+                    type="url"
+                    placeholder="https://x.com/handle"
+                    value={form.xUrl}
+                    onChange={(e) => setForm((p) => ({ ...p, xUrl: e.target.value }))}
+                  />
+                </div>
+
+                <div className="space-y-2 sm:col-span-2">
+                  <Label htmlFor="profile-youtube">YouTube URL</Label>
+                  <Input
+                    id="profile-youtube"
+                    type="url"
+                    placeholder="https://youtube.com/@channel"
+                    value={form.youtubeUrl}
+                    onChange={(e) => setForm((p) => ({ ...p, youtubeUrl: e.target.value }))}
+                  />
+                </div>
+              </div>
+            </details>
 
             <div className="flex items-center justify-between rounded-lg border border-border bg-secondary/30 p-3.5">
               <div>
                 <Label htmlFor="profile-is-public" className="text-sm font-medium">
-                  Public profile visibility
+                  Publish public payment page
                 </Label>
                 <p className="text-xs text-muted-foreground">
-                  Turn off to temporarily hide /creator/{form.username || "your-handle"}.
+                  Controls whether supporters can open /creator/{form.username || "your-handle"}.
                 </p>
               </div>
               <input
@@ -386,86 +524,77 @@ function ProfileBuilderInner({
             ) : null}
 
             <Button type="submit" size="lg" disabled={saving}>
-              {saving ? "Saving..." : "Save profile changes"}
+              {saving ? "Saving profile..." : "Save Profile"}
             </Button>
           </form>
         </CardContent>
       </Card>
 
-      {/* Live Public Profile Preview */}
-      <div className="space-y-4 xl:col-span-5">
+      {/* Public Page Preview */}
+      <div className="min-w-0 space-y-4">
         <Card className="overflow-hidden">
-          <div className="flex items-center justify-between border-b border-border bg-secondary/50 px-4 py-2.5 text-xs">
-            <span className="font-medium text-foreground">Live Public Preview</span>
+          <div className="flex items-center justify-between border-b border-border bg-secondary/40 px-4 py-2.5 text-xs">
+            <span className="font-medium text-foreground">Page Preview</span>
             <Badge variant={form.isPublic ? "success" : "secondary"}>
               {form.isPublic ? "Public" : "Hidden"}
             </Badge>
           </div>
 
-          {form.coverUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={form.coverUrl}
-              alt={`${form.displayName} cover banner`}
-              className="h-28 w-full object-cover"
-            />
-          ) : (
-            <div className="h-24 w-full bg-gradient-to-r from-teal-600/20 via-teal-500/10 to-slate-200/40 dark:to-slate-800/40" />
-          )}
-
-          <CardHeader className="-mt-8 space-y-3">
-            <div className="flex items-end justify-between gap-3">
+          <CardHeader className="space-y-3 pt-5">
+            <div className="flex items-center justify-between gap-3">
               {form.avatarUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={form.avatarUrl}
-                  alt={form.displayName}
-                  className="h-16 w-16 rounded-full border-4 border-card object-cover"
+                  alt={form.displayName || "Creator avatar"}
+                  className="h-14 w-14 rounded-full border border-border object-cover"
                 />
               ) : (
-                <div className="flex h-16 w-16 items-center justify-center rounded-full border-4 border-card bg-primary text-lg font-bold text-primary-foreground">
-                  {form.displayName.slice(0, 2).toUpperCase() || "CP"}
+                <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary text-base font-semibold text-primary-foreground">
+                  {(form.displayName || "CP").slice(0, 2).toUpperCase()}
                 </div>
               )}
-              <Badge variant="success">
-                <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
-                Demo Verified
-              </Badge>
+
+              {form.walletAddress ? (
+                <Badge variant="success">
+                  <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
+                  Wallet Linked
+                </Badge>
+              ) : (
+                <Badge variant="secondary">Wallet Not Linked</Badge>
+              )}
             </div>
 
             <div>
-              <CardTitle>{form.displayName || "Creator Name"}</CardTitle>
-              <CardDescription>{form.category}</CardDescription>
+              <CardTitle>{form.displayName || "Your Display Name"}</CardTitle>
+              <CardDescription>@{form.username || "your-handle"}</CardDescription>
             </div>
 
             <p className="text-sm leading-relaxed text-muted-foreground">
-              {form.bio || "Your short biography appears here."}
+              {form.bio || "Your short bio appears here once added."}
             </p>
 
             <div className="flex items-center justify-between rounded-lg border border-border bg-secondary/40 px-3 py-2 text-xs">
-              <span className="text-muted-foreground">Payout address</span>
-              <span className="font-mono tabular-nums text-foreground">
-                {shortenAddress(form.walletAddress, 6)}
+              <span className="text-muted-foreground">Payout wallet</span>
+              <span className="font-mono text-foreground">
+                {form.walletAddress ? shortenAddress(form.walletAddress, 6) : "Not connected"}
               </span>
             </div>
 
-            <div className="flex flex-wrap gap-2 pt-1 text-xs text-muted-foreground">
-              {form.websiteUrl ? (
-                <span className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1">
-                  <Globe aria-hidden="true" className="h-3 w-3" />
-                  Website
-                </span>
-              ) : null}
-              {form.xUrl ? (
-                <span className="rounded-md border border-border px-2 py-1">X</span>
-              ) : null}
-              {form.youtubeUrl ? (
-                <span className="rounded-md border border-border px-2 py-1">YouTube</span>
-              ) : null}
-              {form.instagramUrl ? (
-                <span className="rounded-md border border-border px-2 py-1">Instagram</span>
-              ) : null}
-            </div>
+            {form.websiteUrl || form.xUrl || form.youtubeUrl ? (
+              <div className="flex flex-wrap gap-2 pt-1 text-xs text-muted-foreground">
+                {form.websiteUrl ? (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1">
+                    <Globe aria-hidden="true" className="h-3 w-3" />
+                    Website
+                  </span>
+                ) : null}
+                {form.xUrl ? <span className="rounded-md border border-border px-2 py-1">X</span> : null}
+                {form.youtubeUrl ? (
+                  <span className="rounded-md border border-border px-2 py-1">YouTube</span>
+                ) : null}
+              </div>
+            ) : null}
           </CardHeader>
         </Card>
       </div>

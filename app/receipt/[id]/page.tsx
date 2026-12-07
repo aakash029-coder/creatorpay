@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, ExternalLink, FlaskConical, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ExternalLink, ShieldCheck } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { PaymentStatusBadge, type PaymentStatus } from "@/components/shared/payment-status-badge";
@@ -88,7 +88,7 @@ export default async function PaymentReceiptPage({ params }: ReceiptPageProps) {
               href="/"
               className="inline-flex h-10 min-h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground"
             >
-              Return home
+              Return Home
             </Link>
           }
         />
@@ -106,17 +106,10 @@ export default async function PaymentReceiptPage({ params }: ReceiptPageProps) {
         <CardHeader className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <PaymentStatusBadge status={receipt.status} />
-            {isDemo ? (
-              <Badge variant="warning">
-                <FlaskConical aria-hidden="true" className="h-3.5 w-3.5" />
-                Demo Sample Receipt
-              </Badge>
-            ) : (
-              <Badge variant="success">
-                <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
-                Server Verified
-              </Badge>
-            )}
+            <Badge variant={isDemo ? "warning" : "success"}>
+              <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
+              {isDemo ? "Demo Sample Receipt" : "Server Verified"}
+            </Badge>
           </div>
           <CardTitle className="text-2xl">
             <UsdcAmount baseUnits={receipt.amountBaseUnits} />
@@ -133,7 +126,9 @@ export default async function PaymentReceiptPage({ params }: ReceiptPageProps) {
           <div className="space-y-2 rounded-lg border border-border bg-secondary/40 p-4">
             <div className="flex items-center justify-between gap-2">
               <span className="text-muted-foreground">Network</span>
-              <span className="font-mono font-medium text-foreground">{receipt.network}</span>
+              <span className="font-medium text-foreground">
+                {receipt.network === "solana:mainnet" ? "Solana Mainnet" : "Solana Devnet"}
+              </span>
             </div>
             <div className="flex items-center justify-between gap-2">
               <span className="text-muted-foreground">Transaction signature</span>
@@ -144,7 +139,9 @@ export default async function PaymentReceiptPage({ params }: ReceiptPageProps) {
             {receipt.confirmedAt ? (
               <div className="flex items-center justify-between gap-2">
                 <span className="text-muted-foreground">Timestamp (UTC)</span>
-                <span className="font-mono text-foreground">{receipt.confirmedAt}</span>
+                <span className="tabular-nums text-foreground">
+                  {new Date(receipt.confirmedAt).toUTCString()}
+                </span>
               </div>
             ) : null}
           </div>

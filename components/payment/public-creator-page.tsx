@@ -403,7 +403,7 @@ function PublicCreatorPageInner({
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
-      {/* Cover + Profile Header */}
+      {/* Profile Header */}
       <Card className="overflow-hidden">
         {state.profile.coverUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -412,27 +412,25 @@ function PublicCreatorPageInner({
             alt={`${state.profile.displayName} cover`}
             className="h-36 w-full object-cover sm:h-44"
           />
-        ) : (
-          <div className="h-28 w-full bg-gradient-to-r from-teal-600/20 via-teal-500/10 to-slate-200/50 dark:to-slate-800/40 sm:h-36" />
-        )}
+        ) : null}
 
-        <CardHeader className="-mt-10 space-y-4">
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-            <div className="flex items-end gap-4">
+        <CardHeader className={state.profile.coverUrl ? "-mt-10 space-y-4" : "space-y-4 pt-6"}>
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <div className="flex min-w-0 items-center gap-4">
               {state.profile.avatarUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={state.profile.avatarUrl}
                   alt={state.profile.displayName}
-                  className="h-20 w-20 rounded-full border-4 border-card object-cover"
+                  className="h-16 w-16 shrink-0 rounded-full border-2 border-card object-cover sm:h-20 sm:w-20"
                 />
               ) : (
-                <div className="flex h-20 w-20 items-center justify-center rounded-full border-4 border-card bg-primary text-xl font-bold text-primary-foreground">
+                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-2 border-card bg-primary text-lg font-semibold text-primary-foreground sm:h-20 sm:w-20 sm:text-xl">
                   {state.profile.displayName.slice(0, 2).toUpperCase()}
                 </div>
               )}
-              <div className="pb-1">
-                <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+              <div className="min-w-0">
+                <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
                   {state.profile.displayName}
                 </h1>
                 <p className="text-sm text-muted-foreground">
@@ -445,49 +443,57 @@ function PublicCreatorPageInner({
               {isDemo ? (
                 <Badge variant="warning">
                   <FlaskConical aria-hidden="true" className="h-3.5 w-3.5" />
-                  Demo Page
+                  Preview Page
                 </Badge>
               ) : null}
               <Badge variant="success">
                 <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
-                Non-Custodial USDC
+                Direct USDC
               </Badge>
             </div>
           </div>
 
-          <p className="max-w-2xl text-sm leading-relaxed text-foreground sm:text-base">
-            {state.profile.bio}
-          </p>
+          {state.profile.bio ? (
+            <p className="max-w-2xl text-sm leading-relaxed text-foreground sm:text-base">
+              {state.profile.bio}
+            </p>
+          ) : null}
 
-          {/* Social Links (Safe external links only) */}
-          <div className="flex flex-wrap gap-2">
-            {[
-              { label: "Website", url: state.profile.websiteUrl },
-              { label: "X", url: state.profile.xUrl },
-              { label: "YouTube", url: state.profile.youtubeUrl },
-              { label: "Instagram", url: state.profile.instagramUrl },
-            ]
-              .filter((s) => Boolean(s.url))
-              .map((social) => (
-                <a
-                  key={social.label}
-                  href={social.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <Globe aria-hidden="true" className="h-3.5 w-3.5 text-primary" />
-                  <span>{social.label}</span>
-                </a>
-              ))}
-          </div>
+          {[
+            { label: "Website", url: state.profile.websiteUrl },
+            { label: "X", url: state.profile.xUrl },
+            { label: "YouTube", url: state.profile.youtubeUrl },
+            { label: "Instagram", url: state.profile.instagramUrl },
+          ].some((s) => Boolean(s.url)) ? (
+            <div className="flex flex-wrap gap-2">
+              {[
+                { label: "Website", url: state.profile.websiteUrl },
+                { label: "X", url: state.profile.xUrl },
+                { label: "YouTube", url: state.profile.youtubeUrl },
+                { label: "Instagram", url: state.profile.instagramUrl },
+              ]
+                .filter((s) => Boolean(s.url))
+                .map((social) => (
+                  <a
+                    key={social.label}
+                    href={social.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <Globe aria-hidden="true" className="h-3.5 w-3.5 text-primary" />
+                    <span>{social.label}</span>
+                  </a>
+                ))}
+            </div>
+          ) : null}
         </CardHeader>
       </Card>
 
       {/* Main Mobile-First Payment Grid */}
-      <div className="mt-6 grid gap-6 lg:grid-cols-12">
+      <div className="mt-6 grid grid-cols-1 gap-[clamp(1rem,2.4vw,1.5rem)] md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         {/* Left: Tip / Membership Checkout */}
-        <Card className="lg:col-span-7">
+        <Card className="glass-surface min-w-0">
           <CardHeader>
             <div className="flex flex-wrap gap-2" role="tablist" aria-label="Support options">
               <Button
@@ -567,12 +573,12 @@ function PublicCreatorPageInner({
                     <Input
                       id="custom-usdc-amount"
                       inputMode="decimal"
-                      className="font-mono tabular-nums"
+                      className="tabular-nums"
                       value={customAmountText}
                       onChange={(e) => handleCustomAmountChange(e.target.value)}
                       aria-invalid={Boolean(amountError)}
                     />
-                    <p className="font-mono text-xs text-muted-foreground">
+                    <p className="text-xs tabular-nums text-muted-foreground">
                       Allowed: ${formatUsdcFromBaseUnits(state.tipConfig.minAmountBaseUnits)} – $
                       {formatUsdcFromBaseUnits(state.tipConfig.maxAmountBaseUnits)} USDC
                     </p>
@@ -691,13 +697,13 @@ function PublicCreatorPageInner({
                     }}
                   >
                     <Wallet aria-hidden="true" className="h-4 w-4" />
-                    <span>Connect Solana Wallet (Demo Preview)</span>
+                    <span>Connect Wallet</span>
                   </Button>
                 ) : (
                   <div className="space-y-2">
                     <div className="flex items-center justify-between rounded-lg border border-primary/30 bg-accent/40 px-3 py-2 text-xs">
                       <span className="font-medium text-accent-foreground">
-                        Demo Supporter Wallet Connected
+                        Preview Wallet Connected
                       </span>
                       <button
                         type="button"
@@ -720,8 +726,11 @@ function PublicCreatorPageInner({
                     >
                       <Check aria-hidden="true" className="h-4 w-4" />
                       <span>
-                        Review &amp; Approve (${formatUsdcFromBaseUnits(checkoutAmountBaseUnits)}{" "}
-                        USDC)
+                        Send $
+                        {formatUsdcFromBaseUnits(checkoutAmountBaseUnits, {
+                          minimumFractionDigits: 0,
+                        })}{" "}
+                        USDC (Preview)
                       </span>
                     </Button>
                   </div>
@@ -783,7 +792,11 @@ function PublicCreatorPageInner({
                       <>
                         <Check aria-hidden="true" className="h-4 w-4" />
                         <span>
-                          Pay ${formatUsdcFromBaseUnits(checkoutAmountBaseUnits)} USDC
+                          Send $
+                          {formatUsdcFromBaseUnits(checkoutAmountBaseUnits, {
+                            minimumFractionDigits: 0,
+                          })}{" "}
+                          USDC
                         </span>
                       </>
                     )}
@@ -834,7 +847,7 @@ function PublicCreatorPageInner({
         </Card>
 
         {/* Right: Trust Details & Public Transaction History */}
-        <div className="min-w-0 space-y-6 lg:col-span-5">
+        <div className="min-w-0 space-y-6">
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Direct USDC Guarantee</CardTitle>
@@ -851,38 +864,48 @@ function PublicCreatorPageInner({
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Recent Verified Support (Demo)</CardTitle>
+              <CardTitle className="text-base">
+                {isDemo ? "Recent Support (Sample)" : "Recent Verified Support"}
+              </CardTitle>
               <CardDescription>
                 {state.tipConfig.showRecentTransactions
-                  ? "Publicly visible sample receipts enabled by this creator."
+                  ? isDemo
+                    ? "Sample receipts shown in local preview mode."
+                    : "Verified on-chain USDC payments enabled by this creator."
                   : "This creator has hidden public transaction history."}
               </CardDescription>
             </CardHeader>
             <CardContent>
               {state.tipConfig.showRecentTransactions ? (
-                <div className="space-y-2.5">
-                  {confirmedPublicHistory.slice(0, 4).map((p) => (
-                    <div
-                      key={p.id}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background p-3 text-xs"
-                    >
-                      <div>
-                        <p className="font-mono text-foreground">
-                          {shortenAddress(p.supporterWallet, 4)}
-                        </p>
-                        {p.note ? (
-                          <p className="mt-0.5 text-muted-foreground">&ldquo;{p.note}&rdquo;</p>
-                        ) : null}
-                      </div>
-                      <div className="text-right">
-                        <UsdcAmount baseUnits={p.amountBaseUnits} className="font-semibold" />
-                        <div className="mt-1">
-                          <PaymentStatusBadge status={p.status} />
+                confirmedPublicHistory.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
+                    No verified payments recorded yet.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {confirmedPublicHistory.slice(0, 4).map((p) => (
+                      <div
+                        key={p.id}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background p-3 text-xs"
+                      >
+                        <div>
+                          <p className="font-mono text-foreground">
+                            {shortenAddress(p.supporterWallet, 4)}
+                          </p>
+                          {p.note ? (
+                            <p className="mt-0.5 text-muted-foreground">&ldquo;{p.note}&rdquo;</p>
+                          ) : null}
+                        </div>
+                        <div className="text-right">
+                          <UsdcAmount baseUnits={p.amountBaseUnits} className="font-semibold" />
+                          <div className="mt-1">
+                            <PaymentStatusBadge status={p.status} />
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )
               ) : (
                 <p className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
                   Recent supporter transactions are private for this creator.

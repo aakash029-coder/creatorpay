@@ -62,7 +62,7 @@ export default function ForgotPasswordPage() {
         <CardHeader>
           <div className="mb-1 flex items-center gap-2 text-primary">
             <KeyRound aria-hidden="true" className="h-4 w-4" />
-            <span className="text-xs font-semibold uppercase tracking-wider">Account Recovery</span>
+            <span className="text-xs font-medium">Account recovery</span>
           </div>
           <CardTitle className="text-2xl">Reset your password</CardTitle>
           <CardDescription>

@@ -13,7 +13,7 @@ interface EmbedPageProps {
 export async function generateMetadata({ params }: EmbedPageProps): Promise<Metadata> {
   const { username } = await params;
   return {
-    title: `Support @${username} — Embed`,
+    title: `Support @${username}`,
     robots: { index: false, follow: false },
   };
 }
@@ -27,7 +27,7 @@ export default async function CreatorEmbedPage({ params }: EmbedPageProps) {
       <div className="flex min-h-[220px] items-center justify-center p-4">
         <Card className="w-full max-w-sm">
           <CardHeader>
-            <CardTitle className="text-base">Creator embed unavailable</CardTitle>
+            <CardTitle className="text-base">Creator page unavailable</CardTitle>
             <CardDescription>
               This creator handle is invalid or hidden from public view.
             </CardDescription>
@@ -46,7 +46,7 @@ export default async function CreatorEmbedPage({ params }: EmbedPageProps) {
               <ShieldCheck aria-hidden="true" className="h-3 w-3" />
               Verified CreatorPay
             </Badge>
-            <span className="font-mono text-[11px] text-muted-foreground">USDC on Solana</span>
+            <span className="text-[11px] font-medium text-muted-foreground">USDC on Solana</span>
           </div>
           <CardTitle className="text-lg">{creator.displayName}</CardTitle>
           <CardDescription className="line-clamp-2 text-xs">{creator.bio}</CardDescription>

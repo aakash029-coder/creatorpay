@@ -96,7 +96,7 @@ export default function DashboardPage() {
           displayName: profileJson.data.profile.display_name,
           username: profileJson.data.profile.username,
           isPublic: profileJson.data.profile.is_public,
-          walletAddress: null,
+          walletAddress: (profileJson.data?.walletAddress as string | null) ?? null,
         }
       : null;
 
@@ -172,7 +172,7 @@ export default function DashboardPage() {
     ? (prodData?.profile?.displayName ?? "Creator")
     : state.profile.displayName;
   const activeUsername = isProd
-    ? (prodData?.profile?.username ?? "setup-required")
+    ? (prodData?.profile?.username ?? "")
     : state.profile.username;
   const isPublic = isProd ? Boolean(prodData?.profile?.isPublic) : state.profile.isPublic;
   const activeWallet = isProd
@@ -189,6 +189,23 @@ export default function DashboardPage() {
     : state.notifications;
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
+
+  const prodEarningsSeries = React.useMemo(() => {
+    if (!isProd || !prodData) return [];
+    const confirmed = prodData.payments.filter((p) => p.status === "confirmed");
+    if (confirmed.length === 0) return [];
+    const byDay = new Map<string, bigint>();
+    for (const p of confirmed) {
+      const day = new Date(p.created_at).toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+      });
+      byDay.set(day, (byDay.get(day) ?? 0n) + BigInt(p.amount_base_units));
+    }
+    return Array.from(byDay.entries())
+      .slice(-7)
+      .map(([day, amountBaseUnits]) => ({ day, amountBaseUnits }));
+  }, [isProd, prodData]);
 
   async function handleCopyWallet() {
     if (!activeWallet) return;
@@ -231,7 +248,7 @@ export default function DashboardPage() {
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
             Creator Overview
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -260,13 +277,21 @@ export default function DashboardPage() {
             ))}
           </div>
         ) : (
-          <a
-            href="/api/dashboard/payments/export"
-            className="inline-flex h-10 min-h-10 items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground hover:bg-secondary"
-          >
-            <Download aria-hidden="true" className="h-4 w-4" />
-            <span>Export CSV</span>
-          </a>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href="#recent-payments"
+              className="inline-flex h-10 min-h-10 items-center justify-center rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              View Payments
+            </a>
+            <a
+              href="/api/dashboard/payments/export"
+              className="inline-flex h-10 min-h-10 items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Download aria-hidden="true" className="h-4 w-4" />
+              <span>Export CSV</span>
+            </a>
+          </div>
         )}
       </div>
 
@@ -307,9 +332,9 @@ export default function DashboardPage() {
             <div className="flex flex-wrap justify-center gap-2">
               <Link
                 href={isProd && !prodData?.profile ? "/dashboard/profile" : "/dashboard/sharing"}
-                className="inline-flex h-10 min-h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex h-10 min-h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                {isProd && !prodData?.profile ? "Set up creator profile" : "Share your link"}
+                {isProd && !prodData?.profile ? "Edit Profile" : "Share Payment Link"}
               </Link>
               {!isProd ? (
                 <Button variant="outline" onClick={() => setViewState("ready")}>
@@ -323,26 +348,22 @@ export default function DashboardPage() {
 
       {effectiveView === "ready" ? (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Card>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Card className="min-w-0">
               <CardHeader className="pb-2">
-                <CardDescription>
-                  Total received {!isProd ? "(Demo)" : ""}
-                </CardDescription>
+                <CardDescription>Total received</CardDescription>
                 <CardTitle className="text-2xl">
                   <UsdcAmount baseUnits={totalReceivedBaseUnits} />
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground">
-                {isProd ? "Verified on-chain USDC only" : "Verified sample records only"}
+                {isProd ? "Verified on-chain USDC only" : "Sample records only"}
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader className="pb-2">
-                <CardDescription>
-                  Total tips {!isProd ? "(Demo)" : ""}
-                </CardDescription>
+                <CardDescription>Total tips</CardDescription>
                 <CardTitle className="text-2xl">
                   <UsdcAmount baseUnits={totalTipsBaseUnits} />
                 </CardTitle>
@@ -354,10 +375,8 @@ export default function DashboardPage() {
 
             <Card>
               <CardHeader className="pb-2">
-                <CardDescription>
-                  Supporters {!isProd ? "(Demo)" : ""}
-                </CardDescription>
-                <CardTitle className="font-mono text-2xl tabular-nums">
+                <CardDescription>Supporters</CardDescription>
+                <CardTitle className="font-sans text-2xl font-semibold tabular-nums">
                   {uniqueSupporters}
                 </CardTitle>
               </CardHeader>
@@ -373,7 +392,7 @@ export default function DashboardPage() {
                   {isPublic ? (
                     <Badge variant="success">
                       <Eye aria-hidden="true" className="h-3.5 w-3.5" />
-                      {isProd ? "Public & Live" : "Public & Live (Demo)"}
+                      Public &amp; Live
                     </Badge>
                   ) : (
                     <Badge variant="secondary">
@@ -383,21 +402,21 @@ export default function DashboardPage() {
                   )}
                 </div>
               </CardHeader>
-              <CardContent className="truncate font-mono text-xs text-muted-foreground">
-                /creator/{activeUsername}
+              <CardContent className="truncate text-xs text-muted-foreground">
+                {activeUsername ? `/creator/${activeUsername}` : "Profile setup incomplete"}
               </CardContent>
             </Card>
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-12">
-            <Card className="lg:col-span-6">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+            <Card className="min-w-0">
               <CardHeader>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <CardTitle>Payout Wallet Status</CardTitle>
                   <WalletStatusBadge
                     state={activeWallet ? (isProd ? "verified" : state.profile.walletState) : "disconnected"}
                     address={activeWallet || null}
-                    networkLabel={isProd ? "Devnet" : "Devnet Demo"}
+                    networkLabel={isProd ? "Devnet" : "Preview"}
                   />
                 </div>
                 <CardDescription>
@@ -412,35 +431,35 @@ export default function DashboardPage() {
                   {activeWallet ? (
                     <Button variant="ghost" size="sm" onClick={handleCopyWallet}>
                       <Copy aria-hidden="true" className="h-3.5 w-3.5" />
-                      <span>{copiedWallet ? "Copied" : "Copy"}</span>
+                      <span>{copiedWallet ? "Copied" : "Copy Address"}</span>
                     </Button>
                   ) : null}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Cryptographic signed-nonce wallet verification connects in Week 4.
+                  Connect and sign a verification message in Edit Profile to link your wallet.
                 </p>
               </CardContent>
             </Card>
 
-            <Card className="lg:col-span-6">
+            <Card className="min-w-0">
               <CardHeader>
                 <CardTitle>Quick Actions</CardTitle>
-                <CardDescription>Jump directly to your creator configuration tools.</CardDescription>
+                <CardDescription>Manage your payment page and sharing tools.</CardDescription>
               </CardHeader>
-              <CardContent className="grid grid-cols-2 gap-2.5">
+              <CardContent className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <Link
                   href="/dashboard/profile"
                   className="flex min-h-11 items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <UserCog aria-hidden="true" className="h-4 w-4 text-primary" />
-                  <span>Edit profile</span>
+                  <span>Edit Profile</span>
                 </Link>
                 <Link
                   href="/dashboard/tips"
                   className="flex min-h-11 items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <Coins aria-hidden="true" className="h-4 w-4 text-primary" />
-                  <span>Tip settings</span>
+                  <span>Configure Tips</span>
                 </Link>
                 <Link
                   href="/dashboard/memberships"
@@ -460,12 +479,15 @@ export default function DashboardPage() {
             </Card>
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-12">
-            <div className="lg:col-span-7">
-              <EarningsChart series={isProd ? [] : state.earningsSeries} />
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+            <div className="min-w-0">
+              <EarningsChart
+                series={isProd ? prodEarningsSeries : state.earningsSeries}
+                isDemo={!isProd}
+              />
             </div>
 
-            <Card className="lg:col-span-5">
+            <Card className="min-w-0">
               <CardHeader className="flex flex-row items-center justify-between gap-2">
                 <div>
                   <CardTitle className="flex items-center gap-2">
@@ -473,14 +495,12 @@ export default function DashboardPage() {
                     <span>Notifications</span>
                     {unreadCount > 0 ? <Badge variant="default">{unreadCount} new</Badge> : null}
                   </CardTitle>
-                  <CardDescription>
-                    {isProd ? "Account & payment alerts" : "Recent activity alerts (Demo)"}
-                  </CardDescription>
+                  <CardDescription>Account and verified payment alerts</CardDescription>
                 </div>
                 {!isProd && unreadCount > 0 ? (
                   <Button variant="ghost" size="sm" onClick={markAllNotificationsRead}>
                     <CheckCheck aria-hidden="true" className="h-3.5 w-3.5" />
-                    <span>Mark all</span>
+                    <span>Mark all read</span>
                   </Button>
                 ) : null}
               </CardHeader>
@@ -517,17 +537,15 @@ export default function DashboardPage() {
             </Card>
           </div>
 
-          <Card>
+          <Card id="recent-payments">
             <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <CardTitle>
-                  Recent Payments {!isProd ? "(Sample Data)" : ""}
-                </CardTitle>
+                <CardTitle>Recent Payments</CardTitle>
                 <CardDescription>
                   Only confirmed payments are counted toward your total received balance.
                 </CardDescription>
               </div>
-              <Badge variant="outline">{isProd ? "Verified ledger" : "Demo ledger"}</Badge>
+              <Badge variant="outline">{isProd ? "Verified ledger" : "Sample ledger"}</Badge>
             </CardHeader>
             <CardContent>
               <div className="space-y-3">
@@ -547,9 +565,13 @@ export default function DashboardPage() {
                         </Badge>
                         <PaymentStatusBadge status={payment.status} />
                       </div>
-                      <p className="font-mono text-xs text-muted-foreground">
-                        Supporter: {shortenAddress(payment.supporterWallet, 6)} &middot; Sig:{" "}
-                        {shortenAddress(payment.signature, 6)}
+                      <p className="text-xs text-muted-foreground">
+                        Supporter:{" "}
+                        <span className="font-mono">
+                          {shortenAddress(payment.supporterWallet, 6)}
+                        </span>{" "}
+                        &middot; Signature:{" "}
+                        <span className="font-mono">{shortenAddress(payment.signature, 6)}</span>
                       </p>
                       {payment.note ? (
                         <p className="text-xs text-muted-foreground">&ldquo;{payment.note}&rdquo;</p>
@@ -557,7 +579,9 @@ export default function DashboardPage() {
                     </div>
 
                     <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                      <span>{new Date(payment.createdAt).toLocaleDateString("en-US")}</span>
+                      <span className="tabular-nums">
+                        {new Date(payment.createdAt).toLocaleDateString("en-US")}
+                      </span>
                       {isProd && payment.signature && payment.signature !== "Pending signature" ? (
                         <a
                           href={getExplorerTxUrl(
@@ -566,17 +590,12 @@ export default function DashboardPage() {
                           )}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 text-xs text-foreground hover:bg-secondary"
+                          className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-foreground hover:bg-secondary"
                         >
                           <ExternalLink aria-hidden="true" className="h-3 w-3" />
-                          Explorer
+                          <span>View on Explorer</span>
                         </a>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 text-xs">
-                          <ExternalLink aria-hidden="true" className="h-3 w-3" />
-                          Explorer (Demo)
-                        </span>
-                      )}
+                      ) : null}
                     </div>
                   </div>
                 ))}

@@ -9,14 +9,27 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { UsdcAmount } from "@/components/shared/usdc-amount";
+import { StatCardSkeleton } from "@/components/shared/loading-skeletons";
 import { useDemoStore } from "@/lib/demo/demo-store";
 import { getPublicEnv } from "@/lib/config/env";
 import { parseUsdcToBaseUnits, shortenAddress } from "@/lib/money/usdc";
 import { membershipTierSchema } from "@/lib/validation/schemas";
 
+interface TierItem {
+  id: string;
+  name: string;
+  description: string;
+  monthlyAmountBaseUnits: bigint;
+  benefits: string[];
+  imageUrl?: string;
+  isActive: boolean;
+}
+
 export function MembershipManager() {
   const isProd = getPublicEnv().NEXT_PUBLIC_APP_MODE === "production";
   const { state, saveMembershipTier, toggleMembershipActive } = useDemoStore();
+  const [prodLoading, setProdLoading] = React.useState(isProd);
+  const [prodTiers, setProdTiers] = React.useState<TierItem[]>([]);
   const [name, setName] = React.useState("");
   const [description, setDescription] = React.useState("");
   const [amountText, setAmountText] = React.useState("10");
@@ -25,11 +38,56 @@ export function MembershipManager() {
   );
   const [imageUrl, setImageUrl] = React.useState("");
   const [isActive, setIsActive] = React.useState(true);
+  const [saving, setSaving] = React.useState(false);
+  const [togglingId, setTogglingId] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [savedMsg, setSavedMsg] = React.useState<string | null>(null);
 
+  const fetchProdMemberships = React.useCallback(async (): Promise<TierItem[]> => {
+    const res = await fetch("/api/dashboard/memberships");
+    const json = (await res.json()) as {
+      ok: boolean;
+      data?: {
+        plans?: Array<{
+          id: string;
+          name: string;
+          description: string;
+          monthly_amount_base_units: string | number;
+          benefits: string[];
+          image_url: string | null;
+          is_active: boolean;
+        }>;
+      };
+    };
+    return (json.data?.plans ?? []).map((p) => ({
+      id: p.id,
+      name: p.name,
+      description: p.description,
+      monthlyAmountBaseUnits: BigInt(p.monthly_amount_base_units),
+      benefits: Array.isArray(p.benefits) ? p.benefits : [],
+      imageUrl: p.image_url ?? "",
+      isActive: p.is_active,
+    }));
+  }, []);
+
+  React.useEffect(() => {
+    if (!isProd) return;
+    let active = true;
+    fetchProdMemberships()
+      .then((tiers) => {
+        if (active) setProdTiers(tiers);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setProdLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isProd, fetchProdMemberships]);
+
   const nextSuggestedRenewal = React.useMemo(() => {
-    const d = new Date("2026-12-06T00:00:00Z");
+    const d = new Date();
     d.setUTCDate(d.getUTCDate() + 30);
     return d.toLocaleDateString("en-US", {
       year: "numeric",
@@ -43,7 +101,7 @@ export function MembershipManager() {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
-      setError("Upload a PNG, JPEG, or WebP image for the tier badge.");
+      setError("Upload a PNG, JPEG, or WebP image for the tier.");
       return;
     }
     if (file.size > 1_024_000) {
@@ -84,23 +142,29 @@ export function MembershipManager() {
       }
 
       if (isProd) {
-        const res = await fetch("/api/dashboard/memberships", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            ...parsed.data,
-            monthlyAmountBaseUnits: parsed.data.monthlyAmountBaseUnits.toString(),
-          }),
-        });
-        const json = (await res.json()) as { ok: boolean; error?: { message: string } };
-        if (!res.ok || !json.ok) {
-          setError(json.error?.message ?? "Could not create membership tier.");
-          return;
+        setSaving(true);
+        try {
+          const res = await fetch("/api/dashboard/memberships", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              ...parsed.data,
+              monthlyAmountBaseUnits: parsed.data.monthlyAmountBaseUnits.toString(),
+            }),
+          });
+          const json = (await res.json()) as { ok: boolean; error?: { message: string } };
+          if (!res.ok || !json.ok) {
+            setError(json.error?.message ?? "Could not create membership tier.");
+            return;
+          }
+          setProdTiers(await fetchProdMemberships());
+          setName("");
+          setDescription("");
+          setImageUrl("");
+          setSavedMsg(`Created membership tier "${parsed.data.name}".`);
+        } finally {
+          setSaving(false);
         }
-        setName("");
-        setDescription("");
-        setImageUrl("");
-        setSavedMsg(`Created membership tier "${parsed.data.name}" in Supabase.`);
         return;
       }
 
@@ -112,32 +176,55 @@ export function MembershipManager() {
       setName("");
       setDescription("");
       setImageUrl("");
-      setSavedMsg(`Created membership tier "${parsed.data.name}" (manual monthly renewal).`);
+      setSavedMsg(`Created membership tier "${parsed.data.name}".`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Enter a valid monthly USDC amount.");
     }
   }
 
+  async function handleToggleTier(tier: TierItem) {
+    if (!isProd) {
+      toggleMembershipActive(tier.id);
+      return;
+    }
+    setTogglingId(tier.id);
+    try {
+      const res = await fetch(`/api/dashboard/memberships/${tier.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isActive: !tier.isActive }),
+      });
+      if (res.ok) {
+        setProdTiers(await fetchProdMemberships());
+      }
+    } finally {
+      setTogglingId(null);
+    }
+  }
+
+  const displayedTiers = isProd ? prodTiers : state.memberships;
+
+  if (isProd && prodLoading) {
+    return <StatCardSkeleton />;
+  }
+
   return (
     <div className="space-y-6">
-      {/* Honest MVP Manual Renewal Notice */}
       <Card className="border-primary/25 bg-accent/40">
         <CardContent className="flex items-start gap-3 p-4 text-sm text-accent-foreground">
           <ShieldCheck aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" />
           <div>
-            <p className="font-semibold">Manual Monthly Renewals Only (MVP Principle)</p>
+            <p className="font-semibold">Manual Monthly Renewals Only</p>
             <p className="mt-0.5 text-xs leading-relaxed">
-              CreatorPay never performs automatic recurring transfers or hidden wallet
-              authorizations. Supporters explicitly approve their first payment and manually renew
-              each month.
+              CreatorPay never performs automatic recurring charges. Supporters explicitly approve
+              their initial payment and manually renew each month in their wallet.
             </p>
           </div>
         </CardContent>
       </Card>
 
-      <div className="grid gap-6 xl:grid-cols-12">
-        {/* Create Membership Tier Form */}
-        <Card className="xl:col-span-5">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle>Create Membership Tier</CardTitle>
             <CardDescription>
@@ -163,7 +250,7 @@ export function MembershipManager() {
                 <Input
                   id="tier-amount"
                   inputMode="decimal"
-                  className="font-mono tabular-nums"
+                  className="tabular-nums"
                   value={amountText}
                   onChange={(e) => setAmountText(e.target.value)}
                   required
@@ -241,120 +328,128 @@ export function MembershipManager() {
                 </div>
               ) : null}
 
-              <Button type="submit" className="w-full" size="lg">
-                Add membership tier
+              <Button type="submit" className="w-full" size="lg" disabled={saving}>
+                {saving ? "Creating tier..." : "Create Membership Tier"}
               </Button>
             </form>
           </CardContent>
         </Card>
 
-        {/* Configured Tiers & Demo Supporters */}
-        <div className="space-y-6 xl:col-span-7">
+        <div className="min-w-0 space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>Your Membership Tiers ({state.memberships.length})</CardTitle>
+              <CardTitle>Your Membership Tiers ({displayedTiers.length})</CardTitle>
               <CardDescription>
                 Toggle visibility anytime. Next suggested renewal date if joined today:{" "}
-                <strong className="text-foreground">{nextSuggestedRenewal}</strong>.
+                <strong className="font-medium text-foreground">{nextSuggestedRenewal}</strong>.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
-              {state.memberships.map((tier) => (
-                <div
-                  key={tier.id}
-                  className="rounded-xl border border-border bg-background p-4"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="font-semibold text-foreground">{tier.name}</h3>
-                        <Badge variant={tier.isActive ? "success" : "secondary"}>
-                          {tier.isActive ? "Active" : "Inactive"}
-                        </Badge>
+              {displayedTiers.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+                  No membership tiers created yet.
+                </p>
+              ) : (
+                displayedTiers.map((tier) => (
+                  <div
+                    key={tier.id}
+                    className="rounded-lg border border-border bg-background p-4"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-semibold text-foreground">{tier.name}</h3>
+                          <Badge variant={tier.isActive ? "success" : "secondary"}>
+                            {tier.isActive ? "Active" : "Inactive"}
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground">{tier.description}</p>
                       </div>
-                      <p className="text-xs text-muted-foreground">{tier.description}</p>
+
+                      <div className="text-right">
+                        <UsdcAmount
+                          baseUnits={tier.monthlyAmountBaseUnits}
+                          className="text-base font-semibold"
+                        />
+                        <p className="text-[11px] text-muted-foreground">suggested / month</p>
+                      </div>
                     </div>
 
-                    <div className="text-right">
-                      <UsdcAmount
-                        baseUnits={tier.monthlyAmountBaseUnits}
-                        className="text-base font-semibold"
-                      />
-                      <p className="text-[11px] text-muted-foreground">suggested / month</p>
-                    </div>
-                  </div>
+                    <ul className="mt-3 space-y-1 text-xs text-muted-foreground">
+                      {tier.benefits.map((b) => (
+                        <li key={b}>&bull; {b}</li>
+                      ))}
+                    </ul>
 
-                  <ul className="mt-3 space-y-1 text-xs text-muted-foreground">
-                    {tier.benefits.map((b) => (
-                      <li key={b}>&bull; {b}</li>
-                    ))}
-                  </ul>
-
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs">
-                    <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                      <CalendarClock aria-hidden="true" className="h-3.5 w-3.5" />
-                      Manual renewal every 30 days (no auto-debit)
-                    </span>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => toggleMembershipActive(tier.id)}
-                    >
-                      {tier.isActive ? "Set inactive" : "Activate tier"}
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Demo Supporter Participation</CardTitle>
-              <CardDescription>
-                Sample manual monthly renewal schedule (connected to real Solana receipts in Week 5).
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2.5">
-              {state.supporterMemberships.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex flex-col justify-between gap-2 rounded-lg border border-border bg-background p-3.5 text-xs sm:flex-row sm:items-center"
-                >
-                  <div>
-                    <p className="font-semibold text-foreground">
-                      {item.tierName} &middot;{" "}
-                      <span className="font-mono font-normal text-muted-foreground">
-                        {shortenAddress(item.supporterWallet, 6)}
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs">
+                      <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                        <CalendarClock aria-hidden="true" className="h-3.5 w-3.5" />
+                        Manual renewal every 30 days
                       </span>
-                    </p>
-                    <p className="mt-0.5 text-muted-foreground">
-                      Suggested renewal:{" "}
-                      {new Date(item.suggestedRenewalAt).toLocaleDateString("en-US")}
-                    </p>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={togglingId === tier.id}
+                        onClick={() => void handleToggleTier(tier)}
+                      >
+                        {tier.isActive ? "Pause Tier" : "Activate Tier"}
+                      </Button>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <UsdcAmount baseUnits={item.monthlyAmountBaseUnits} className="text-xs" />
-                    <Badge
-                      variant={
-                        item.status === "active"
-                          ? "success"
-                          : item.status === "due_for_renewal"
-                            ? "warning"
-                            : "secondary"
-                      }
-                    >
-                      {item.status === "active"
-                        ? "Active"
-                        : item.status === "due_for_renewal"
-                          ? "Renewal suggested"
-                          : "Cancelled"}
-                    </Badge>
-                  </div>
-                </div>
-              ))}
+                ))
+              )}
             </CardContent>
           </Card>
+
+          {!isProd ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>Sample Renewal Schedule</CardTitle>
+                <CardDescription>
+                  Local preview of how manual monthly supporter renewals are tracked.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                {state.supporterMemberships.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex flex-col justify-between gap-2 rounded-lg border border-border bg-background p-3.5 text-xs sm:flex-row sm:items-center"
+                  >
+                    <div>
+                      <p className="font-semibold text-foreground">
+                        {item.tierName} &middot;{" "}
+                        <span className="font-mono font-normal text-muted-foreground">
+                          {shortenAddress(item.supporterWallet, 6)}
+                        </span>
+                      </p>
+                      <p className="mt-0.5 tabular-nums text-muted-foreground">
+                        Suggested renewal:{" "}
+                        {new Date(item.suggestedRenewalAt).toLocaleDateString("en-US")}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <UsdcAmount baseUnits={item.monthlyAmountBaseUnits} className="text-xs" />
+                      <Badge
+                        variant={
+                          item.status === "active"
+                            ? "success"
+                            : item.status === "due_for_renewal"
+                              ? "warning"
+                              : "secondary"
+                        }
+                      >
+                        {item.status === "active"
+                          ? "Active"
+                          : item.status === "due_for_renewal"
+                            ? "Renewal suggested"
+                            : "Cancelled"}
+                      </Badge>
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          ) : null}
         </div>
       </div>
     </div>

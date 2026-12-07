@@ -34,7 +34,7 @@ export function LoginForm() {
     const env = getPublicEnv();
     if (env.NEXT_PUBLIC_APP_MODE === "demo") {
       setSubmittedNotice(
-        "Demo Mode active: credentials validated locally. Click below to open the Demo Dashboard."
+        "Demo Mode active: credentials validated locally. Switch to production mode for Supabase sign-in."
       );
       return;
     }
@@ -66,11 +66,11 @@ export function LoginForm() {
       <CardHeader>
         <div className="mb-1 flex items-center gap-2 text-primary">
           <Lock aria-hidden="true" className="h-4 w-4" />
-          <span className="text-xs font-semibold uppercase tracking-wider">Creator Account</span>
+          <span className="text-xs font-medium">Creator Account</span>
         </div>
         <CardTitle className="text-2xl">Log in to CreatorPay</CardTitle>
         <CardDescription>
-          Access your creator dashboard, wallet status, and verified USDC receipts.
+          Access your creator dashboard, linked wallet, and verified USDC payments.
         </CardDescription>
       </CardHeader>
 
@@ -142,17 +142,9 @@ export function LoginForm() {
         <p className="mt-5 text-center text-sm text-muted-foreground">
           New to CreatorPay?{" "}
           <Link href="/signup" className="font-medium text-primary underline-offset-4 hover:underline">
-            Create your free page
+            Create Payment Page
           </Link>
         </p>
-        <div className="mt-4 border-t border-border pt-4 text-center">
-          <Link
-            href="/dashboard"
-            className="text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-          >
-            Or preview the Demo Dashboard &rarr;
-          </Link>
-        </div>
       </CardContent>
     </Card>
   );

@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { StatCardSkeleton } from "@/components/shared/loading-skeletons";
 import { UsdcAmount } from "@/components/shared/usdc-amount";
 import { useDemoStore } from "@/lib/demo/demo-store";
 import { getPublicEnv } from "@/lib/config/env";
@@ -20,14 +21,84 @@ interface EditablePreset {
   amountText: string;
 }
 
+type TipConfigShape = ReturnType<typeof useDemoStore>["state"]["tipConfig"];
+
+const DEFAULT_PROD_TIPS: TipConfigShape = {
+  tipsEnabled: true,
+  minAmountBaseUnits: 1_000_000n,
+  maxAmountBaseUnits: 1_000_000_000n,
+  defaultAmountBaseUnits: 5_000_000n,
+  supportMessage: "Thank you for supporting my work with USDC on Solana.",
+  showRecentTransactions: true,
+  presets: [
+    { id: "preset-5", label: "Coffee", amountBaseUnits: 5_000_000n },
+    { id: "preset-10", label: "Support", amountBaseUnits: 10_000_000n },
+    { id: "preset-25", label: "Sponsor", amountBaseUnits: 25_000_000n },
+  ],
+};
+
 export function TipConfigurator() {
   const { state, hydrated, revision, updateTipConfig } = useDemoStore();
   const isProd = getPublicEnv().NEXT_PUBLIC_APP_MODE === "production";
+  const [prodLoading, setProdLoading] = React.useState(isProd);
+  const [prodCfg, setProdCfg] = React.useState<TipConfigShape>(DEFAULT_PROD_TIPS);
+  const [prodUsername, setProdUsername] = React.useState("");
+  const [prodKey, setProdKey] = React.useState("init");
+
+  React.useEffect(() => {
+    if (!isProd) return;
+    let active = true;
+    Promise.all([
+      fetch("/api/dashboard/profile").then((r) => r.json()),
+      fetch("/api/dashboard/payment-page").then((r) => r.json()),
+    ])
+      .then(([profileJson, pageJson]) => {
+        if (!active) return;
+        setProdUsername(profileJson.data?.profile?.username ?? "");
+        const page = pageJson.data?.paymentPage;
+        const rawPresets = (pageJson.data?.presets ?? []) as Array<{
+          id: string;
+          label: string | null;
+          amount_base_units: string | number;
+        }>;
+        if (page) {
+          setProdCfg({
+            tipsEnabled: Boolean(page.tips_enabled),
+            minAmountBaseUnits: BigInt(page.min_amount_base_units),
+            maxAmountBaseUnits: BigInt(page.max_amount_base_units),
+            defaultAmountBaseUnits: BigInt(page.default_amount_base_units),
+            supportMessage: page.support_message ?? "",
+            showRecentTransactions: Boolean(page.show_recent_transactions),
+            presets:
+              rawPresets.length > 0
+                ? rawPresets.map((p) => ({
+                    id: p.id,
+                    label: p.label ?? "Tip",
+                    amountBaseUnits: BigInt(p.amount_base_units),
+                  }))
+                : DEFAULT_PROD_TIPS.presets,
+          });
+          setProdKey("loaded");
+        }
+        setProdLoading(false);
+      })
+      .catch(() => {
+        if (active) setProdLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isProd]);
+
+  if (isProd && prodLoading) {
+    return <StatCardSkeleton />;
+  }
+
   return (
     <TipConfiguratorInner
-      key={`${hydrated}-${revision}-${isProd ? "prod" : "demo"}`}
-      cfg={state.tipConfig}
-      username={state.profile.username}
+      key={`${hydrated}-${revision}-${isProd ? `prod-${prodKey}` : "demo"}`}
+      cfg={isProd ? prodCfg : state.tipConfig}
+      username={isProd ? prodUsername || "your-handle" : state.profile.username}
       isProd={isProd}
       updateTipConfig={updateTipConfig}
     />
@@ -40,7 +111,7 @@ function TipConfiguratorInner({
   isProd,
   updateTipConfig,
 }: {
-  cfg: ReturnType<typeof useDemoStore>["state"]["tipConfig"];
+  cfg: TipConfigShape;
   username: string;
   isProd: boolean;
   updateTipConfig: ReturnType<typeof useDemoStore>["updateTipConfig"];
@@ -66,6 +137,7 @@ function TipConfiguratorInner({
       amountText: formatUsdcFromBaseUnits(p.amountBaseUnits, { minimumFractionDigits: 0 }),
     }))
   );
+  const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [savedNotice, setSavedNotice] = React.useState<string | null>(null);
 
@@ -114,44 +186,49 @@ function TipConfiguratorInner({
       }
 
       if (isProd) {
-        const res = await fetch("/api/dashboard/payment-page", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            ...validated.data,
-            minAmountBaseUnits: validated.data.minAmountBaseUnits.toString(),
-            maxAmountBaseUnits: validated.data.maxAmountBaseUnits.toString(),
-            defaultAmountBaseUnits: validated.data.defaultAmountBaseUnits.toString(),
-            presets: validated.data.presets.map((p) => ({
-              ...p,
-              amountBaseUnits: p.amountBaseUnits.toString(),
-            })),
-          }),
-        });
-        const json = (await res.json()) as { ok: boolean; error?: { message: string } };
-        if (!res.ok || !json.ok) {
-          setError(json.error?.message ?? "Could not save tip settings.");
-          return;
+        setSaving(true);
+        try {
+          const res = await fetch("/api/dashboard/payment-page", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              ...validated.data,
+              minAmountBaseUnits: validated.data.minAmountBaseUnits.toString(),
+              maxAmountBaseUnits: validated.data.maxAmountBaseUnits.toString(),
+              defaultAmountBaseUnits: validated.data.defaultAmountBaseUnits.toString(),
+              presets: validated.data.presets.map((p) => ({
+                ...p,
+                amountBaseUnits: p.amountBaseUnits.toString(),
+              })),
+            }),
+          });
+          const json = (await res.json()) as { ok: boolean; error?: { message: string } };
+          if (!res.ok || !json.ok) {
+            setError(json.error?.message ?? "Could not save tip settings.");
+            return;
+          }
+          setSavedNotice("Tip settings saved.");
+        } finally {
+          setSaving(false);
         }
-        setSavedNotice("Tip settings saved to Supabase.");
         return;
       }
 
       updateTipConfig(validated.data);
-      setSavedNotice("Tip settings saved to your demo creator page.");
+      setSavedNotice("Tip settings saved to your creator page.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Enter valid positive USDC amounts.");
     }
   }
 
   return (
-    <div className="grid gap-6 xl:grid-cols-12">
-      <Card className="xl:col-span-7">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+      <Card className="min-w-0">
         <CardHeader>
           <CardTitle>USDC Tip Configuration</CardTitle>
           <CardDescription>
-            Define positive USDC bounds, preset amounts, and your personal support note. Displayed
-            amounts never indicate completed payments until verified on-chain.
+            Set minimum and maximum limits, preset amounts, and the welcome message on your
+            payment page.
           </CardDescription>
         </CardHeader>
 
@@ -179,7 +256,7 @@ function TipConfiguratorInner({
                 <Input
                   id="tip-min"
                   inputMode="decimal"
-                  className="font-mono tabular-nums"
+                  className="tabular-nums"
                   value={minText}
                   onChange={(e) => setMinText(e.target.value)}
                   required
@@ -190,7 +267,7 @@ function TipConfiguratorInner({
                 <Input
                   id="tip-default"
                   inputMode="decimal"
-                  className="font-mono tabular-nums"
+                  className="tabular-nums"
                   value={defaultText}
                   onChange={(e) => setDefaultText(e.target.value)}
                   required
@@ -201,7 +278,7 @@ function TipConfiguratorInner({
                 <Input
                   id="tip-max"
                   inputMode="decimal"
-                  className="font-mono tabular-nums"
+                  className="tabular-nums"
                   value={maxText}
                   onChange={(e) => setMaxText(e.target.value)}
                   required
@@ -246,7 +323,7 @@ function TipConfiguratorInner({
                       <Input
                         aria-label={`Preset ${index + 1} USDC amount`}
                         inputMode="decimal"
-                        className="font-mono tabular-nums"
+                        className="tabular-nums"
                         placeholder="5"
                         value={preset.amountText}
                         onChange={(e) =>
@@ -280,7 +357,7 @@ function TipConfiguratorInner({
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <Label htmlFor="tip-support-message">Support message</Label>
-                <span className="font-mono text-xs text-muted-foreground">
+                <span className="text-xs tabular-nums text-muted-foreground">
                   {supportMessage.length}/280
                 </span>
               </div>
@@ -294,9 +371,9 @@ function TipConfiguratorInner({
 
             <div className="flex items-center justify-between rounded-lg border border-border bg-secondary/30 p-3.5">
               <div>
-                <Label htmlFor="tip-show-history">Show recent verified history on public page</Label>
+                <Label htmlFor="tip-show-history">Show recent verified payments</Label>
                 <p className="text-xs text-muted-foreground">
-                  Displays shortened supporter wallets and confirmed USDC amounts only.
+                  Displays shortened supporter wallet addresses and confirmed USDC amounts.
                 </p>
               </div>
               <input
@@ -328,15 +405,15 @@ function TipConfiguratorInner({
               </div>
             ) : null}
 
-            <Button type="submit" size="lg">
-              Save tip settings
+            <Button type="submit" size="lg" disabled={saving}>
+              {saving ? "Saving settings..." : "Save Tip Settings"}
             </Button>
           </form>
         </CardContent>
       </Card>
 
       {/* Live Tip Preview */}
-      <div className="xl:col-span-5">
+      <div className="min-w-0">
         <Card>
           <CardHeader>
             <div className="flex items-center justify-between">
@@ -346,7 +423,7 @@ function TipConfiguratorInner({
               </Badge>
             </div>
             <CardDescription>
-              How supporters see your tip widget on /creator/{username}.
+              How supporters see your tip options on /creator/{username}.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -381,15 +458,14 @@ function TipConfiguratorInner({
                     );
                   })}
                 </div>
-                <p className="font-mono text-xs text-muted-foreground">
-                  Bounds: ${minText || "0"} – ${maxText || "0"} USDC (Default: ${defaultText || "0"}{" "}
+                <p className="text-xs tabular-nums text-muted-foreground">
+                  Range: ${minText || "0"} – ${maxText || "0"} USDC (Default: ${defaultText || "0"}{" "}
                   USDC)
                 </p>
               </>
             ) : (
               <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-                One-time tips are currently turned off. Membership tiers remain independently
-                controlled.
+                One-time tips are turned off. Membership tiers remain active if configured.
               </p>
             )}
           </CardContent>

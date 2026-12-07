@@ -55,7 +55,12 @@ export async function GET() {
 
   const profile = await getOwnCreatorProfile(user.id);
   if (!profile) {
-    return apiError("PROFILE_REQUIRED", "Create your creator profile first.", 404);
+    return apiOk({
+      mode: "production",
+      profileRequired: true,
+      paymentPage: null,
+      presets: [],
+    });
   }
 
   const supabase = await createSupabaseServerClient();
@@ -92,7 +97,12 @@ export async function PUT(request: Request) {
 
   const profile = await getOwnCreatorProfile(user.id);
   if (!profile) {
-    return apiError("PROFILE_REQUIRED", "Create your creator profile first.", 404);
+    return apiOk({
+      mode: "production",
+      profileRequired: true,
+      paymentPage: null,
+      presets: [],
+    });
   }
 
   try {

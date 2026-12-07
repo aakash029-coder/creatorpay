@@ -42,7 +42,7 @@ export function SignupForm() {
     const env = getPublicEnv();
     if (env.NEXT_PUBLIC_APP_MODE === "demo") {
       setSubmittedNotice(
-        `Demo Mode active: account details validated for @${result.data.username}. Explore the Demo Dashboard below.`
+        `Local preview: form validated for @${result.data.username}. Switch to production mode for Supabase sign-up.`
       );
       return;
     }
@@ -68,7 +68,7 @@ export function SignupForm() {
       }
 
       setSubmittedNotice(
-        "Check your email inbox to verify your address before finishing your creator profile."
+        "Check your email inbox to verify your address, then finish connecting your Solana wallet."
       );
     } catch {
       setError("Unable to reach the registration service.");
@@ -82,11 +82,11 @@ export function SignupForm() {
       <CardHeader>
         <div className="mb-1 flex items-center gap-2 text-primary">
           <UserPlus aria-hidden="true" className="h-4 w-4" />
-          <span className="text-xs font-semibold uppercase tracking-wider">Get Started Free</span>
+          <span className="text-xs font-medium">Get Started Free</span>
         </div>
         <CardTitle className="text-2xl">Create your CreatorPay page</CardTitle>
         <CardDescription>
-          Claim your unique creator link and start setting up direct USDC support.
+          Claim your creator link first, then connect your Solana wallet in your dashboard.
         </CardDescription>
       </CardHeader>
 
@@ -98,7 +98,7 @@ export function SignupForm() {
               id="signup-display-name"
               name="displayName"
               autoComplete="name"
-              placeholder="Maya Lin"
+              placeholder="Your name or studio"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               required
@@ -111,12 +111,12 @@ export function SignupForm() {
               id="signup-username"
               name="username"
               autoComplete="username"
-              placeholder="maya-illustrates"
+              placeholder="your-name"
               value={username}
               onChange={(e) => setUsername(e.target.value.toLowerCase())}
               required
             />
-            <p className="font-mono text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               Your link: creatorpay.app/creator/{username || "your-handle"}
             </p>
           </div>
@@ -128,7 +128,7 @@ export function SignupForm() {
               name="email"
               type="email"
               autoComplete="email"
-              placeholder="maya@example.com"
+              placeholder="you@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -184,7 +184,7 @@ export function SignupForm() {
           ) : null}
 
           <Button type="submit" className="w-full" size="lg" disabled={loading}>
-            {loading ? "Creating account..." : "Create free account"}
+            {loading ? "Creating account..." : "Create Payment Page"}
           </Button>
         </form>
 
@@ -194,14 +194,6 @@ export function SignupForm() {
             Log in
           </Link>
         </p>
-        <div className="mt-4 border-t border-border pt-4 text-center">
-          <Link
-            href="/dashboard"
-            className="text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-          >
-            Or explore the Demo Dashboard &rarr;
-          </Link>
-        </div>
       </CardContent>
     </Card>
   );

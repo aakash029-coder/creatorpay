@@ -4,11 +4,13 @@ import { getPublicEnv } from "@/lib/config/env";
 import { getOwnCreatorProfile, upsertOwnCreatorProfile } from "@/lib/db/creators";
 import { createInitialDemoState } from "@/lib/demo/sample-data";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export async function GET() {
   const env = getPublicEnv();
   if (env.NEXT_PUBLIC_APP_MODE === "demo") {
-    return apiOk({ mode: "demo", profile: createInitialDemoState().profile });
+    const demo = createInitialDemoState().profile;
+    return apiOk({ mode: "demo", profile: demo, walletAddress: demo.walletAddress });
   }
 
   const user = await getAuthenticatedUser();
@@ -18,7 +20,23 @@ export async function GET() {
 
   try {
     const profile = await getOwnCreatorProfile(user.id);
-    return apiOk({ mode: "production", profile });
+    let walletAddress: string | null = null;
+
+    if (profile) {
+      const supabase = await createSupabaseServerClient();
+      const { data: wallet } = await supabase
+        .from("wallets")
+        .select("wallet_address")
+        .eq("creator_id", profile.id)
+        .eq("network", env.NEXT_PUBLIC_SOLANA_NETWORK)
+        .eq("is_verified", true)
+        .eq("is_primary", true)
+        .maybeSingle();
+
+      walletAddress = (wallet?.wallet_address as string | null) ?? null;
+    }
+
+    return apiOk({ mode: "production", profile, walletAddress });
   } catch {
     return apiError("PROFILE_LOAD_FAILED", "Could not load your creator profile.", 500);
   }

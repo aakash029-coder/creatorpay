@@ -4,7 +4,6 @@ import * as React from "react";
 import { BarChart3, Download, Info } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { UsdcAmount } from "@/components/shared/usdc-amount";
 import { EmptyState } from "@/components/shared/empty-state";
 import { StatCardSkeleton } from "@/components/shared/loading-skeletons";
@@ -109,12 +108,9 @@ export default function DashboardAnalyticsPage() {
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              Creator Analytics
-            </h1>
-            {!isProd ? <Badge variant="warning">Demo Data</Badge> : null}
-          </div>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+            Creator Analytics
+          </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Calculated exclusively from verified USDC transactions using exact base-unit arithmetic.
           </p>
@@ -142,7 +138,7 @@ export default function DashboardAnalyticsPage() {
 
           <a
             href="/api/dashboard/payments/export"
-            className="inline-flex h-10 min-h-10 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3.5 text-sm font-medium text-foreground hover:bg-secondary"
+            className="inline-flex h-10 min-h-10 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Download aria-hidden="true" className="h-4 w-4" />
             <span>CSV Export</span>
@@ -150,9 +146,8 @@ export default function DashboardAnalyticsPage() {
         </div>
       </div>
 
-      {/* KPI Grid */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Card className="min-w-0">
           <CardHeader className="pb-2">
             <CardDescription>Verified USDC received</CardDescription>
             <CardTitle className="text-2xl">
@@ -167,7 +162,7 @@ export default function DashboardAnalyticsPage() {
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Unique supporters</CardDescription>
-            <CardTitle className="font-mono text-2xl tabular-nums">
+            <CardTitle className="font-sans text-2xl font-semibold tabular-nums">
               {summary.uniqueSupporters}
             </CardTitle>
           </CardHeader>
@@ -191,7 +186,7 @@ export default function DashboardAnalyticsPage() {
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Unconfirmed / failed</CardDescription>
-            <CardTitle className="font-mono text-2xl tabular-nums">
+            <CardTitle className="font-sans text-2xl font-semibold tabular-nums">
               {summary.pendingOrSubmittedCount + summary.failedOrRejectedCount}
             </CardTitle>
           </CardHeader>
@@ -209,9 +204,8 @@ export default function DashboardAnalyticsPage() {
           description="Pending, failed, and rejected attempts are excluded from earnings totals."
         />
       ) : (
-        <div className="grid gap-6 lg:grid-cols-12">
-          {/* Period Chart */}
-          <Card className="lg:col-span-7">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+          <Card className="min-w-0">
             <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <CardTitle>Verified Earnings Breakdown</CardTitle>
@@ -240,8 +234,8 @@ export default function DashboardAnalyticsPage() {
                 return (
                   <div key={bucket.label} className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-mono text-muted-foreground">{bucket.label}</span>
-                      <span className="font-mono font-medium tabular-nums text-foreground">
+                      <span className="tabular-nums text-muted-foreground">{bucket.label}</span>
+                      <span className="font-medium tabular-nums text-foreground">
                         ${formatUsdcFromBaseUnits(bucket.amountBaseUnits)} USDC ({bucket.count})
                       </span>
                     </div>
@@ -257,8 +251,7 @@ export default function DashboardAnalyticsPage() {
             </CardContent>
           </Card>
 
-          {/* Tips vs Memberships Split */}
-          <Card className="lg:col-span-5">
+          <Card className="min-w-0">
             <CardHeader>
               <CardTitle>Tips vs. Memberships</CardTitle>
               <CardDescription>Share of confirmed USDC volume.</CardDescription>
@@ -269,7 +262,7 @@ export default function DashboardAnalyticsPage() {
                   <span className="font-medium text-foreground">
                     One-time tips ({summary.tipCount})
                   </span>
-                  <span className="font-mono tabular-nums text-primary">
+                  <span className="font-medium tabular-nums text-primary">
                     {summary.tipSharePercent}%
                   </span>
                 </div>
@@ -281,7 +274,7 @@ export default function DashboardAnalyticsPage() {
                   <span className="font-medium text-foreground">
                     Manual memberships ({summary.membershipCount})
                   </span>
-                  <span className="font-mono tabular-nums text-primary">
+                  <span className="font-medium tabular-nums text-primary">
                     {summary.membershipSharePercent}%
                   </span>
                 </div>
@@ -295,11 +288,11 @@ export default function DashboardAnalyticsPage() {
         </div>
       )}
 
-      <div className="flex items-start gap-2 rounded-xl border border-border bg-card p-4 text-xs text-muted-foreground">
+      <div className="flex items-start gap-2 rounded-lg border border-border bg-card p-4 text-xs text-muted-foreground">
         <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
         <span>
           Figures reflect gross verified USDC transfers recorded by CreatorPay—not net income after
-          taxes, local obligations, or supporter network fees.
+          taxes or supporter network fees.
         </span>
       </div>
     </div>

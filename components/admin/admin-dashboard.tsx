@@ -132,7 +132,7 @@ export function AdminDashboard() {
         <div>
           <div className="flex items-center gap-2">
             <Shield aria-hidden="true" className="h-5 w-5 text-primary" />
-            <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
               Platform Administration
             </h1>
             {data.mode === "demo" ? <Badge variant="warning">Demo Admin View</Badge> : null}
@@ -160,19 +160,23 @@ export function AdminDashboard() {
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Registered users</CardDescription>
-            <CardTitle className="font-mono text-2xl tabular-nums">{data.totals.creators}</CardTitle>
+            <CardTitle className="font-sans text-2xl font-semibold tabular-nums">
+              {data.totals.creators}
+            </CardTitle>
           </CardHeader>
         </Card>
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Creator profiles</CardDescription>
-            <CardTitle className="font-mono text-2xl tabular-nums">{data.totals.profiles}</CardTitle>
+            <CardTitle className="font-sans text-2xl font-semibold tabular-nums">
+              {data.totals.profiles}
+            </CardTitle>
           </CardHeader>
         </Card>
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Verified payments</CardDescription>
-            <CardTitle className="font-mono text-2xl tabular-nums">
+            <CardTitle className="font-sans text-2xl font-semibold tabular-nums">
               {data.totals.verifiedPayments}
             </CardTitle>
           </CardHeader>
@@ -187,8 +191,8 @@ export function AdminDashboard() {
         </Card>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        <Card className="lg:col-span-6">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle className="text-base">Creator Account Status</CardTitle>
             <CardDescription>Moderate page availability without altering ledger history.</CardDescription>
@@ -219,7 +223,7 @@ export function AdminDashboard() {
           </CardContent>
         </Card>
 
-        <Card className="lg:col-span-6">
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <AlertTriangle aria-hidden="true" className="h-4 w-4 text-amber-500" />

@@ -14,25 +14,58 @@ import {
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/shared/empty-state";
+import { StatCardSkeleton } from "@/components/shared/loading-skeletons";
 import { useDemoStore } from "@/lib/demo/demo-store";
 import { getPublicEnv } from "@/lib/config/env";
 import { usernameSchema } from "@/lib/validation/schemas";
 
 export function SharingTools() {
   const { state } = useDemoStore();
-  const baseUrl = React.useMemo(() => {
-    if (typeof window !== "undefined") {
-      return window.location.origin;
-    }
-    return getPublicEnv().NEXT_PUBLIC_APP_URL;
-  }, []);
+  const isProd = getPublicEnv().NEXT_PUBLIC_APP_MODE === "production";
+  const [prodLoading, setProdLoading] = React.useState(isProd);
+  const [prodCreator, setProdCreator] = React.useState<{
+    username: string;
+    displayName: string;
+  } | null>(null);
 
-  const safeSlug = usernameSchema.safeParse(state.profile.username).success
-    ? state.profile.username
-    : "maya-illustrates";
+  React.useEffect(() => {
+    if (!isProd) return;
+    let active = true;
+    fetch("/api/dashboard/profile")
+      .then((res) => res.json())
+      .then((json) => {
+        if (!active) return;
+        const p = json.data?.profile;
+        if (p?.username) {
+          setProdCreator({
+            username: p.username,
+            displayName: p.display_name ?? p.username,
+          });
+        }
+        setProdLoading(false);
+      })
+      .catch(() => {
+        if (active) setProdLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isProd]);
 
-  const paymentUrl = `${baseUrl}/creator/${safeSlug}`;
+  const baseUrl = React.useSyncExternalStore(
+    () => () => {},
+    () => window.location.origin,
+    () => getPublicEnv().NEXT_PUBLIC_APP_URL
+  );
+
+  const activeUsername = isProd ? (prodCreator?.username ?? "") : state.profile.username;
+  const activeDisplayName = isProd
+    ? (prodCreator?.displayName ?? "Creator")
+    : state.profile.displayName;
+
+  const safeSlug = usernameSchema.safeParse(activeUsername).success ? activeUsername : "";
+  const paymentUrl = safeSlug ? `${baseUrl}/creator/${safeSlug}` : "";
   const [qrDataUrl, setQrDataUrl] = React.useState<string>("");
   const [feedback, setFeedback] = React.useState<{
     type: "success" | "error";
@@ -40,6 +73,9 @@ export function SharingTools() {
   } | null>(null);
 
   React.useEffect(() => {
+    if (!paymentUrl) {
+      return;
+    }
     let active = true;
     QRCode.toDataURL(paymentUrl, {
       width: 480,
@@ -60,27 +96,34 @@ export function SharingTools() {
     };
   }, [paymentUrl]);
 
-  const embedUrl = `${baseUrl}/embed/${safeSlug}`;
-  const embedSnippet = `<a href="${paymentUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:8px;background:#0d9488;color:#ffffff;font-family:system-ui,sans-serif;font-size:14px;font-weight:600;text-decoration:none;">Support ${state.profile.displayName.replace(/[<>&"]/g, "")} with USDC</a>`;
-  const iframeSnippet = `<iframe src="${embedUrl}" title="Support ${state.profile.displayName.replace(/[<>&"]/g, "")} on CreatorPay" width="380" height="260" style="border:0;border-radius:12px;overflow:hidden;" loading="lazy"></iframe>`;
+  const activeQrDataUrl = paymentUrl ? qrDataUrl : "";
 
-  const socialTemplates = [
-    {
-      id: "x",
-      platform: "X / Twitter",
-      text: `You can now support my work directly with USDC on Solana—zero middleman cuts: ${paymentUrl}`,
-    },
-    {
-      id: "youtube",
-      platform: "YouTube / Podcast description",
-      text: `Support this channel directly with USDC on Solana via CreatorPay: ${paymentUrl}`,
-    },
-    {
-      id: "github",
-      platform: "GitHub README Markdown",
-      text: `[![Support on CreatorPay](https://img.shields.io/badge/Support_USDC-CreatorPay-0d9488)](${paymentUrl})`,
-    },
-  ];
+  if (isProd && prodLoading) {
+    return <StatCardSkeleton />;
+  }
+
+  if (!safeSlug) {
+    return (
+      <EmptyState
+        icon={Share2}
+        title="Set up your profile first"
+        description="Save a unique username in your creator profile to generate your payment link, QR code, and embed snippets."
+        action={
+          <Link
+            href="/dashboard/profile"
+            className="inline-flex h-10 min-h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Edit Profile
+          </Link>
+        }
+      />
+    );
+  }
+
+  const embedUrl = `${baseUrl}/embed/${safeSlug}`;
+  const cleanName = activeDisplayName.replace(/[<>&"]/g, "");
+  const embedSnippet = `<a href="${paymentUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:8px;background:#0d9488;color:#ffffff;font-family:Lato,system-ui,sans-serif;font-size:14px;font-weight:600;text-decoration:none;">Support ${cleanName} with USDC</a>`;
+  const iframeSnippet = `<iframe src="${embedUrl}" title="Support ${cleanName} on CreatorPay" width="380" height="260" style="border:0;border-radius:10px;overflow:hidden;" loading="lazy"></iframe>`;
 
   async function copyText(value: string, label: string) {
     try {
@@ -98,8 +141,8 @@ export function SharingTools() {
     if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
       try {
         await navigator.share({
-          title: `Support ${state.profile.displayName} on CreatorPay`,
-          text: `Support ${state.profile.displayName} directly with USDC on Solana.`,
+          title: `Support ${activeDisplayName} on CreatorPay`,
+          text: `Support ${activeDisplayName} directly with USDC on Solana.`,
           url: paymentUrl,
         });
         setFeedback({ type: "success", text: "Share sheet opened." });
@@ -114,12 +157,12 @@ export function SharingTools() {
   }
 
   function handleDownloadQr() {
-    if (!qrDataUrl) {
+    if (!activeQrDataUrl) {
       setFeedback({ type: "error", text: "QR code is still generating. Try again shortly." });
       return;
     }
     const anchor = document.createElement("a");
-    anchor.href = qrDataUrl;
+    anchor.href = activeQrDataUrl;
     anchor.download = `creatorpay-${safeSlug}-qr.png`;
     anchor.click();
     setFeedback({ type: "success", text: `Downloaded creatorpay-${safeSlug}-qr.png.` });
@@ -130,7 +173,7 @@ export function SharingTools() {
       {feedback ? (
         <div
           role={feedback.type === "error" ? "alert" : "status"}
-          className={`flex items-center gap-2 rounded-xl border p-3.5 text-sm ${
+          className={`flex items-center gap-2 rounded-lg border p-3.5 text-sm ${
             feedback.type === "error"
               ? "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/60 dark:text-rose-300"
               : "border-primary/30 bg-accent/60 text-accent-foreground"
@@ -145,61 +188,54 @@ export function SharingTools() {
         </div>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Payment Link & Actions */}
-        <Card className="lg:col-span-7">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle>Your CreatorPay Link</CardTitle>
             <CardDescription>
-              Share one clean link everywhere. Never exposes private email or account settings.
+              Share your payment page link anywhere. Private account emails are never exposed.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="flex flex-col gap-2 rounded-lg border border-border bg-secondary/40 p-3 sm:flex-row sm:items-center sm:justify-between">
-              <span className="truncate font-mono text-xs text-foreground sm:text-sm">
-                {paymentUrl}
-              </span>
-              <Button size="sm" onClick={() => copyText(paymentUrl, "Payment link")}>
+            <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-secondary/40 p-3 sm:flex-row sm:items-center sm:justify-between">
+              <span className="min-w-0 truncate text-sm font-medium text-foreground">{paymentUrl}</span>
+              <Button size="sm" onClick={() => void copyText(paymentUrl, "Payment link")}>
                 <Copy aria-hidden="true" className="h-3.5 w-3.5" />
-                <span>Copy link</span>
+                <span>Copy Payment Link</span>
               </Button>
             </div>
 
             <div className="flex flex-wrap gap-2.5">
-              <Button variant="outline" onClick={handleWebShare}>
+              <Button variant="outline" onClick={() => void handleWebShare()}>
                 <Share2 aria-hidden="true" className="h-4 w-4" />
-                <span>Share via device</span>
+                <span>Share Link</span>
               </Button>
               <Link
                 href={`/creator/${safeSlug}`}
                 className="inline-flex h-10 min-h-10 items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <span>Preview public page</span>
+                <span>Preview Payment Page</span>
                 <ExternalLink aria-hidden="true" className="h-4 w-4" />
               </Link>
             </div>
 
-            {/* Safe Embeddable Button */}
             <div className="space-y-3 border-t border-border pt-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Code2 aria-hidden="true" className="h-4 w-4 text-primary" />
-                  <h3 className="text-sm font-semibold text-foreground">
-                    Embeddable Payment Button
-                  </h3>
-                </div>
-                <Badge variant="secondary">Safe HTML link</Badge>
+              <div className="flex items-center gap-2">
+                <Code2 aria-hidden="true" className="h-4 w-4 text-primary" />
+                <h3 className="text-sm font-semibold text-foreground">
+                  Embeddable Payment Button
+                </h3>
               </div>
               <p className="text-xs text-muted-foreground">
-                Links directly to your public payment page with zero private query parameters.
+                Add a direct support button or card widget to your website or GitHub README.
               </p>
 
               <div className="rounded-lg border border-border bg-background p-4">
                 <a
                   href={`/creator/${safeSlug}`}
-                  className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground"
+                  className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground"
                 >
-                  Support {state.profile.displayName} with USDC
+                  Support {activeDisplayName} with USDC
                 </a>
               </div>
 
@@ -207,91 +243,63 @@ export function SharingTools() {
                 <code>{embedSnippet}</code>
               </pre>
               <div className="flex flex-wrap gap-2">
-                <Button variant="outline" size="sm" onClick={() => copyText(embedSnippet, "Embed button HTML")}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void copyText(embedSnippet, "Embed button HTML")}
+                >
                   <Copy aria-hidden="true" className="h-3.5 w-3.5" />
-                  <span>Copy button HTML</span>
+                  <span>Copy Embed Button</span>
                 </Button>
-                <Button variant="outline" size="sm" onClick={() => copyText(iframeSnippet, "Iframe widget code")}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void copyText(iframeSnippet, "Iframe widget code")}
+                >
                   <Copy aria-hidden="true" className="h-3.5 w-3.5" />
-                  <span>Copy iframe widget</span>
+                  <span>Copy Iframe Code</span>
                 </Button>
                 <Link
                   href={`/embed/${safeSlug}`}
                   className="inline-flex h-10 min-h-10 items-center justify-center rounded-md border border-border px-3 text-xs font-medium text-foreground hover:bg-secondary"
                 >
-                  Open embed view
+                  Open Embed Preview
                 </Link>
               </div>
             </div>
           </CardContent>
         </Card>
 
-        {/* QR Code Card */}
-        <Card className="lg:col-span-5">
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle>QR Code</CardTitle>
             <CardDescription>
-              Ideal for livestreams, event slides, stickers, and mobile scans.
+              Ideal for livestreams, slides, and mobile scans.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col items-center space-y-4">
-            <div className="rounded-xl border border-border bg-white p-4">
-              {qrDataUrl ? (
+            <div className="rounded-lg border border-border bg-white p-4">
+              {activeQrDataUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src={qrDataUrl}
+                  src={activeQrDataUrl}
                   alt={`QR code linking to ${paymentUrl}`}
                   className="h-52 w-52"
                 />
               ) : (
                 <div className="flex h-52 w-52 items-center justify-center text-xs text-slate-500">
-                  Generating QR...
+                  Generating QR code...
                 </div>
               )}
             </div>
-            <p className="text-center font-mono text-xs text-muted-foreground">
-              /creator/{safeSlug}
-            </p>
-            <Button className="w-full" onClick={handleDownloadQr}>
+            <p className="text-center text-xs text-muted-foreground">/creator/{safeSlug}</p>
+            <Button className="w-full" onClick={handleDownloadQr} disabled={!activeQrDataUrl}>
               <Download aria-hidden="true" className="h-4 w-4" />
-              <span>Download QR PNG</span>
+              <span>Download QR Code</span>
             </Button>
           </CardContent>
         </Card>
       </div>
-
-      {/* Social Media Copy Templates */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Social Media Sharing Templates</CardTitle>
-          <CardDescription>Ready-to-paste copy for your bio, video notes, and READMEs.</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4 md:grid-cols-3">
-          {socialTemplates.map((tpl) => (
-            <div
-              key={tpl.id}
-              className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-background p-4"
-            >
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-                  {tpl.platform}
-                </p>
-                <p className="mt-2 break-words text-xs leading-relaxed text-muted-foreground">
-                  {tpl.text}
-                </p>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => copyText(tpl.text, `${tpl.platform} text`)}
-              >
-                <Copy aria-hidden="true" className="h-3.5 w-3.5" />
-                <span>Copy text</span>
-              </Button>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
     </div>
   );
 }

@@ -69,7 +69,7 @@ export default function ResetPasswordPage() {
         <CardHeader>
           <div className="mb-1 flex items-center gap-2 text-primary">
             <Lock aria-hidden="true" className="h-4 w-4" />
-            <span className="text-xs font-semibold uppercase tracking-wider">Set New Password</span>
+            <span className="text-xs font-medium">Set new password</span>
           </div>
           <CardTitle className="text-2xl">Choose a new password</CardTitle>
           <CardDescription>Use at least 8 characters for your CreatorPay account.</CardDescription>
