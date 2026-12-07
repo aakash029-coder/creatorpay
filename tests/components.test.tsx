@@ -69,7 +69,7 @@ describe("Core UI components", () => {
 
   it("validates login form errors visibly", () => {
     render(<LoginForm />);
-    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
-    expect(screen.getByRole("alert")).toHaveTextContent(/valid email/i);
+    fireEvent.click(screen.getByRole("button", { name: "Sign In" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/email address or creator handle/i);
   });
 });

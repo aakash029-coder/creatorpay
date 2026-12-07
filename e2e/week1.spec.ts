@@ -8,7 +8,7 @@ const PUBLIC_ROUTES = [
   { path: "/about", heading: "Payment infrastructure built for independent creators" },
   { path: "/faq", heading: "Frequently asked questions" },
   { path: "/login", heading: "Log in to CreatorPay" },
-  { path: "/signup", heading: "Create your CreatorPay page" },
+  { path: "/signup", heading: "Create your CreatorPay account" },
 ];
 
 test.describe("Week 1 Public Website Audit", () => {
@@ -81,15 +81,22 @@ test.describe("Week 1 Public Website Audit", () => {
 
     // Login form validation
     await page.goto("/login");
-    await page.getByRole("button", { name: "Log in" }).click();
-    await expect(page.locator("form").getByRole("alert")).toContainText(/valid email/i);
+    await page.getByRole("button", { name: "Sign In" }).click();
+    await expect(page.locator("form").getByRole("alert")).toContainText(
+      /email address or creator handle/i
+    );
 
-    // Signup form validation + preview
+    // Signup form validation & Check your inbox confirmation
     await page.goto("/signup");
-    await page.getByLabel("Display name").fill("Aarav Dev");
-    await page.getByLabel("Unique creator handle").fill("aarav-dev");
-    await expect(page.getByText("creatorpay.app/creator/aarav-dev")).toBeVisible();
+    await page.getByLabel("Full name").fill("Rahul Sharma");
+    await page.getByLabel("Email address").fill("rahul@example.com");
+    await page.getByLabel("Password", { exact: true }).fill("Password123");
+    await page.getByLabel("Confirm password", { exact: true }).fill("Password123");
     await page.screenshot({ path: "docs/screenshots/week1-signup-mobile.png", fullPage: false });
+    await page.getByRole("button", { name: "Create Account" }).click();
+    await expect(page.getByRole("heading", { name: "Check your inbox" })).toBeVisible();
+    await expect(page.getByText("rahul@example.com")).toBeVisible();
+    await expect(page.getByText("@rahul48291", { exact: true })).toBeVisible();
   });
 
   test("health endpoint returns expected demo metadata", async ({ request }) => {
