@@ -1,0 +1,200 @@
+import { z } from "zod";
+
+export const RESERVED_USERNAMES = new Set([
+  "admin",
+  "api",
+  "app",
+  "auth",
+  "creator",
+  "creators",
+  "dashboard",
+  "demo",
+  "docs",
+  "embed",
+  "faq",
+  "features",
+  "health",
+  "help",
+  "how-it-works",
+  "login",
+  "pricing",
+  "privacy",
+  "settings",
+  "signup",
+  "support",
+  "terms",
+  "wallet",
+]);
+
+export const DEMO_TAKEN_USERNAMES = new Set(["aarav-dev", "sol-educator", "liam-research"]);
+
+export const usernameSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(3, "Username must be at least 3 characters.")
+  .max(30, "Username must be at most 30 characters.")
+  .regex(
+    /^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/,
+    "Use lowercase letters, numbers, and hyphens only (cannot start or end with a hyphen)."
+  )
+  .refine((val) => !RESERVED_USERNAMES.has(val), {
+    message: "This username is reserved.",
+  });
+
+export const safeHttpUrlSchema = z
+  .string()
+  .trim()
+  .url("Enter a valid URL starting with https:// or http://.")
+  .refine((val) => val.startsWith("https://") || val.startsWith("http://"), {
+    message: "Only http:// and https:// URLs are allowed.",
+  });
+
+export const optionalHttpUrlSchema = z
+  .string()
+  .trim()
+  .refine(
+    (val) =>
+      val === "" ||
+      ((val.startsWith("https://") || val.startsWith("http://")) &&
+        z.string().url().safeParse(val).success),
+    {
+      message: "Enter a valid URL starting with https:// or http://.",
+    }
+  );
+
+export const optionalImageSourceSchema = z
+  .string()
+  .trim()
+  .refine(
+    (val) =>
+      val === "" ||
+      val.startsWith("data:image/png;base64,") ||
+      val.startsWith("data:image/jpeg;base64,") ||
+      val.startsWith("data:image/webp;base64,") ||
+      ((val.startsWith("https://") || val.startsWith("http://")) &&
+        z.string().url().safeParse(val).success),
+    {
+      message: "Use an HTTPS image URL or upload a PNG, JPEG, or WebP image.",
+    }
+  );
+
+export const solanaAddressSchema = z
+  .string()
+  .trim()
+  .regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/, "Enter a valid Solana wallet address.");
+
+export const loginSchema = z.object({
+  email: z.string().trim().email("Enter a valid email address."),
+  password: z.string().min(8, "Password must be at least 8 characters."),
+});
+
+export const signupSchema = z
+  .object({
+    displayName: z.string().trim().min(2, "Display name must be at least 2 characters.").max(80),
+    username: usernameSchema,
+    email: z.string().trim().email("Enter a valid email address."),
+    password: z.string().min(8, "Password must be at least 8 characters."),
+    confirmPassword: z.string(),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "Passwords do not match.",
+    path: ["confirmPassword"],
+  });
+
+export const CREATOR_CATEGORIES = [
+  "Digital Artist & Educator",
+  "Open-Source Developer",
+  "Writer & Newsletter",
+  "Video & Podcast Creator",
+  "Designer & Illustrator",
+  "Freelancer",
+] as const;
+
+export const profileUpdateSchema = z.object({
+  displayName: z
+    .string()
+    .trim()
+    .min(2, "Display name must be at least 2 characters.")
+    .max(80, "Display name must be 80 characters or fewer."),
+  username: usernameSchema,
+  bio: z.string().trim().max(500, "Biography must be 500 characters or fewer."),
+  category: z.string().trim().min(2, "Select a creator category.").max(60),
+  avatarUrl: optionalImageSourceSchema,
+  coverUrl: optionalImageSourceSchema,
+  websiteUrl: optionalHttpUrlSchema,
+  instagramUrl: optionalHttpUrlSchema,
+  youtubeUrl: optionalHttpUrlSchema,
+  xUrl: optionalHttpUrlSchema,
+  walletAddress: solanaAddressSchema,
+  isPublic: z.boolean(),
+});
+
+export const tipConfigSchema = z
+  .object({
+    tipsEnabled: z.boolean(),
+    minAmountBaseUnits: z.bigint().positive("Minimum tip must be greater than 0 USDC."),
+    maxAmountBaseUnits: z.bigint().positive("Maximum tip must be greater than 0 USDC."),
+    defaultAmountBaseUnits: z.bigint().positive("Default tip must be greater than 0 USDC."),
+    supportMessage: z
+      .string()
+      .trim()
+      .max(280, "Support message must be 280 characters or fewer."),
+    showRecentTransactions: z.boolean(),
+    presets: z
+      .array(
+        z.object({
+          id: z.string().min(1),
+          label: z.string().trim().min(1, "Preset label is required.").max(30),
+          amountBaseUnits: z.bigint().positive("Preset amount must be greater than 0 USDC."),
+        })
+      )
+      .min(1, "Add at least one preset tip amount.")
+      .max(6, "You can configure up to 6 preset amounts."),
+  })
+  .refine((d) => d.maxAmountBaseUnits >= d.minAmountBaseUnits, {
+    message: "Maximum tip must be greater than or equal to the minimum tip.",
+    path: ["maxAmountBaseUnits"],
+  })
+  .refine(
+    (d) =>
+      d.defaultAmountBaseUnits >= d.minAmountBaseUnits &&
+      d.defaultAmountBaseUnits <= d.maxAmountBaseUnits,
+    {
+      message: "Default tip must fall between the minimum and maximum tip limits.",
+      path: ["defaultAmountBaseUnits"],
+    }
+  )
+  .refine(
+    (d) =>
+      d.presets.every(
+        (p) =>
+          p.amountBaseUnits >= d.minAmountBaseUnits && p.amountBaseUnits <= d.maxAmountBaseUnits
+      ),
+    {
+      message: "Every preset amount must be within your minimum and maximum tip range.",
+      path: ["presets"],
+    }
+  );
+
+export const membershipTierSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "Tier name must be at least 2 characters.")
+    .max(80, "Tier name must be 80 characters or fewer."),
+  description: z
+    .string()
+    .trim()
+    .min(5, "Add a short description (at least 5 characters).")
+    .max(280, "Description must be 280 characters or fewer."),
+  monthlyAmountBaseUnits: z
+    .bigint()
+    .positive("Monthly suggested amount must be greater than 0 USDC."),
+  benefits: z
+    .array(z.string().trim().min(1).max(120))
+    .min(1, "Add at least one supporter benefit.")
+    .max(8, "Limit to 8 benefits per tier."),
+  imageUrl: optionalImageSourceSchema,
+  isActive: z.boolean(),
+});

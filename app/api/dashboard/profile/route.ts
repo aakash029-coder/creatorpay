@@ -1,0 +1,65 @@
+import { apiError, apiOk } from "@/lib/api/response";
+import { getAuthenticatedUser } from "@/lib/auth/session";
+import { getPublicEnv } from "@/lib/config/env";
+import { getOwnCreatorProfile, upsertOwnCreatorProfile } from "@/lib/db/creators";
+import { createInitialDemoState } from "@/lib/demo/sample-data";
+import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
+
+export async function GET() {
+  const env = getPublicEnv();
+  if (env.NEXT_PUBLIC_APP_MODE === "demo") {
+    return apiOk({ mode: "demo", profile: createInitialDemoState().profile });
+  }
+
+  const user = await getAuthenticatedUser();
+  if (!user) {
+    return apiError("UNAUTHORIZED", "Authentication required.", 401);
+  }
+
+  try {
+    const profile = await getOwnCreatorProfile(user.id);
+    return apiOk({ mode: "production", profile });
+  } catch {
+    return apiError("PROFILE_LOAD_FAILED", "Could not load your creator profile.", 500);
+  }
+}
+
+export async function PATCH(request: Request) {
+  const ip = getClientIp(request);
+  const limit = checkRateLimit(`profile-patch:${ip}`, {
+    maxRequests: 20,
+    windowMs: 60_000,
+  });
+
+  if (!limit.allowed) {
+    return apiError("RATE_LIMITED", "Too many profile updates.", 429, undefined, {
+      "Retry-After": String(limit.retryAfterSeconds),
+    });
+  }
+
+  const env = getPublicEnv();
+  if (env.NEXT_PUBLIC_APP_MODE === "demo") {
+    return apiError(
+      "DEMO_READ_ONLY_API",
+      "Profile edits are persisted locally in Demo Mode.",
+      400
+    );
+  }
+
+  const user = await getAuthenticatedUser();
+  if (!user) {
+    return apiError("UNAUTHORIZED", "Authentication required.", 401);
+  }
+
+  try {
+    const body: unknown = await request.json();
+    const updated = await upsertOwnCreatorProfile(user.id, body);
+    return apiOk({ profile: updated });
+  } catch (err) {
+    return apiError(
+      "PROFILE_UPDATE_FAILED",
+      err instanceof Error ? err.message : "Could not save profile.",
+      400
+    );
+  }
+}
